@@ -44,9 +44,10 @@ export function Layout({ active, onChange, children }: Props) {
       <header className="top-bar">
         <div className="brand">
           <Sparkles size={20} />
-          <div>
+          <div className="brand-lockup">
             <p className="eyebrow">Enterprise AI Workflow</p>
             <h1 className="brand-title">Operations Console</h1>
+            <p className="brand-tagline">Audited agents, grounded answers, human-in-the-loop.</p>
           </div>
         </div>
         <div className="identity">
