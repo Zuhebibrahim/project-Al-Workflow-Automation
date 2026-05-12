@@ -8,15 +8,25 @@ from packages.agents.budgets import (
 )
 from packages.agents.graphs import WorkflowGraph, build_graph, run_graph
 from packages.agents.guardrails import run_guardrails
-from packages.agents.llm import LLMClient, LLMSecurityError, get_llm_client
+from packages.agents.llm import (
+    CompleteStructuredCall,
+    LLMClient,
+    LLMContractError,
+    LLMSecurityError,
+    StructuredSkill,
+    get_llm_client,
+)
 from packages.agents.state import AgentState
 from packages.agents.workflows import run_workflow
 
 __all__ = [
     "AgentState",
     "BudgetExceededError",
+    "CompleteStructuredCall",
     "LLMClient",
+    "LLMContractError",
     "LLMSecurityError",
+    "StructuredSkill",
     "TenantBudgetTracker",
     "WorkflowGraph",
     "build_graph",

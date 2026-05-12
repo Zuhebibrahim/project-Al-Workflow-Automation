@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-alpine AS builder
 
+# VITE_* args are baked into the production bundle so the frontend knows
+# its API base and current environment (drives the DevTokenWarning banner).
+ARG VITE_API_BASE_URL=http://localhost:8000
+ARG VITE_APP_ENV=local
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_APP_ENV=${VITE_APP_ENV}
+
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --no-audit --no-fund

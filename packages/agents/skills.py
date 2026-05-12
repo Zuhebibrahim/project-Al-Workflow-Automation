@@ -234,9 +234,14 @@ def reporting_summary(
             "Write a one-paragraph executive summary of weekly automation operations metrics."
         ),
         user=f"Metrics:\n{metrics}",
-        schema={"type": "object", "properties": {"summary": {"type": "string"}}},
+        schema={
+            "type": "object",
+            "properties": {"summary": {"type": "string"}},
+            "required": ["summary"],
+        },
         fallback={"summary": base, "_text": base},
         organization_id=organization_id,
+        required_keys=("summary",),
     )
     return str(completion.data.get("summary", base))
 
@@ -263,9 +268,14 @@ def summarize_with_citations(
             "inline. Stay grounded in the provided context."
         ),
         user=f"Title: {title}\nDescription: {description}\nSources: {source_titles}",
-        schema={"type": "object", "properties": {"summary": {"type": "string"}}},
+        schema={
+            "type": "object",
+            "properties": {"summary": {"type": "string"}},
+            "required": ["summary"],
+        },
         fallback={"summary": fallback_text, "_text": fallback_text},
         organization_id=organization_id,
+        required_keys=("summary",),
     )
     return str(completion.data.get("summary", fallback_text))
 

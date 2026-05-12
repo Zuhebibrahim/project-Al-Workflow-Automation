@@ -13,7 +13,7 @@ from packages.agents.guardrails import (
     sanitize_user_input,
     validate_output,
 )
-from packages.agents.llm import LLMClient, LLMSecurityError
+from packages.agents.llm import LLMClient, LLMContractError, LLMSecurityError
 from packages.evals.prompt_injection import run_prompt_injection_evals
 
 
@@ -100,6 +100,42 @@ def test_llm_budget_blocks_when_exceeded(monkeypatch):
     decision = tracker.check_and_reserve("test-org", estimated_tokens=1, estimated_usd=0.001)
     assert not decision.allowed
     assert decision.reason in {"token_budget_exceeded", "usd_budget_exceeded"}
+
+
+def test_llm_contract_requires_keys_outside_dev(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("LLM_ENABLED", "false")
+    from apps.api.app.config import reload_settings
+
+    reload_settings()
+    client = LLMClient()
+    with pytest.raises(LLMContractError):
+        client.complete_structured(
+            system="s",
+            user="u",
+            schema={"type": "object"},
+            fallback={"summary": "ok"},
+            organization_id="tenant",
+            required_keys=(),
+        )
+
+
+def test_llm_contract_blocks_anonymous_tenant_outside_dev(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("LLM_ENABLED", "false")
+    from apps.api.app.config import reload_settings
+
+    reload_settings()
+    client = LLMClient()
+    with pytest.raises(LLMContractError):
+        client.complete_structured(
+            system="s",
+            user="u",
+            schema={"type": "object"},
+            fallback={"summary": "ok"},
+            organization_id="anonymous",
+            required_keys=("summary",),
+        )
 
 
 def test_llm_client_uses_fallback_when_disabled(monkeypatch):

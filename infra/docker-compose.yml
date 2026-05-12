@@ -65,10 +65,17 @@ services:
     build:
       context: ../apps/web
       dockerfile: Dockerfile
+      # VITE_* values are baked into the bundle at build time. APP_ENV
+      # drives the DevTokenWarning banner; the user-facing default is
+      # "local" so a stock build does not nag local users.
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_APP_ENV: ${VITE_APP_ENV:-local}
     ports:
       - "5173:8080"
     environment:
-      VITE_API_BASE_URL: http://localhost:8000
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_APP_ENV: ${VITE_APP_ENV:-local}
     depends_on:
       - api
 

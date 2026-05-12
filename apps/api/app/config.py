@@ -105,6 +105,21 @@ class Settings(BaseSettings):
     connector_breaker_error_threshold: int = 10
     connector_breaker_window_seconds: int = 300
 
+    # Document storage (S3-backed; optional)
+    s3_documents_bucket: str | None = None
+    s3_kms_key_id: str | None = None
+    s3_region: str | None = None
+    s3_endpoint_url: str | None = None  # for moto/minio tests
+
+    # SSO / OIDC
+    oidc_enabled: bool = True
+    oidc_session_cookie_name: str = "wf_session"
+    oidc_session_lifetime_seconds: int = 8 * 3600
+    oidc_state_lifetime_seconds: int = 600
+    oidc_discovery_cache_seconds: int = 3600
+    oidc_post_login_redirect: str = "/"
+    oidc_callback_base_url: str | None = None  # full URL prefix for /auth/oidc/{org}/callback
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

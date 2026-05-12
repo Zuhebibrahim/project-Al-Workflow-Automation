@@ -107,7 +107,13 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         content_length = request.headers.get("content-length")
         if content_length and content_length.isdigit() and int(content_length) > limit:
             return JSONResponse(
-                {"detail": "Request body exceeds maximum allowed size"},
+                {
+                    "detail": {
+                        "code": "payload_too_large",
+                        "message": "Request body exceeds maximum allowed size",
+                        "limit": limit,
+                    }
+                },
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             )
         # For chunked / missing Content-Length requests, buffer the body up to
@@ -116,7 +122,13 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         body = await request.body()
         if len(body) > limit:
             return JSONResponse(
-                {"detail": "Request body exceeds maximum allowed size"},
+                {
+                    "detail": {
+                        "code": "payload_too_large",
+                        "message": "Request body exceeds maximum allowed size",
+                        "limit": limit,
+                    }
+                },
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             )
         return await call_next(request)
@@ -239,10 +251,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 ).inc(group=group)
             except Exception:  # pragma: no cover - metrics best-effort
                 pass
+            retry_after = "30"
             return JSONResponse(
-                {"detail": "Rate limit exceeded"},
+                {
+                    "detail": {
+                        "code": "rate_limited",
+                        "message": "Rate limit exceeded",
+                        "retry_after": int(retry_after),
+                        "group": group,
+                    }
+                },
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                headers={"Retry-After": "30"},
+                headers={"Retry-After": retry_after},
             )
         return await call_next(request)
 

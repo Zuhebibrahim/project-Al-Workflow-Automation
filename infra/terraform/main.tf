@@ -37,6 +37,41 @@ locals {
   }
 }
 
+# ---------------------------------------------------------------------------
+# Customer-managed KMS keys.
+#
+# We intentionally keep two CMKs: one for *data* (RDS, S3 documents) and a
+# separate one for the *secrets* used by Secrets Manager / the Fernet
+# vault. This lets the security team rotate either key on its own without
+# coupling the rotation of, say, a leaked API token to a full RDS snapshot
+# restore. ``enable_key_rotation`` flips on annual automatic rotation,
+# which AWS handles transparently for symmetric keys.
+# ---------------------------------------------------------------------------
+
+resource "aws_kms_key" "data" {
+  description             = "Workflow platform data key (RDS + S3 documents)"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+  tags                    = local.tags
+}
+
+resource "aws_kms_alias" "data" {
+  name          = "alias/${local.name}/data"
+  target_key_id = aws_kms_key.data.key_id
+}
+
+resource "aws_kms_key" "secrets" {
+  description             = "Workflow platform secrets key (Secrets Manager + Fernet master)"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+  tags                    = local.tags
+}
+
+resource "aws_kms_alias" "secrets" {
+  name          = "alias/${local.name}/secrets"
+  target_key_id = aws_kms_key.secrets.key_id
+}
+
 # Networking placeholder. Replace with your VPC module of choice.
 resource "aws_vpc" "this" {
   cidr_block           = "10.40.0.0/16"
@@ -63,6 +98,7 @@ resource "aws_db_instance" "postgres" {
   instance_class          = "db.t3.medium"
   allocated_storage       = 20
   storage_encrypted       = true
+  kms_key_id              = aws_kms_key.data.arn
   db_name                 = "workflow"
   username                = "workflow"
   password                = var.database_password
@@ -89,10 +125,60 @@ resource "aws_s3_bucket" "documents" {
   tags   = local.tags
 }
 
+# S3 hardening: never serve public objects, encrypt everything with the
+# data CMK, keep noncurrent versions, and walk them down to Glacier after
+# a month so we still have a forensic trail without paying hot prices.
+
+resource "aws_s3_bucket_public_access_block" "documents" {
+  bucket                  = aws_s3_bucket.documents.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "documents" {
+  bucket = aws_s3_bucket.documents.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.data.arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_versioning" "documents" {
+  bucket = aws_s3_bucket.documents.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "documents" {
+  bucket = aws_s3_bucket.documents.id
+
+  rule {
+    id     = "archive-noncurrent"
+    status = "Enabled"
+
+    noncurrent_version_transition {
+      noncurrent_days = 30
+      storage_class   = "GLACIER"
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 365
+    }
+  }
+}
+
 resource "aws_secretsmanager_secret" "openai" {
   name                    = "${local.name}/openai"
   description             = "OpenAI / Groq API key for the workflow platform"
   recovery_window_in_days = 30
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = local.tags
 }
 
@@ -100,6 +186,7 @@ resource "aws_secretsmanager_secret" "database" {
   name                    = "${local.name}/database"
   description             = "Database password for the workflow platform"
   recovery_window_in_days = 30
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = local.tags
 }
 
@@ -112,6 +199,7 @@ resource "aws_secretsmanager_secret" "vault_master_key" {
   name                    = "${local.name}/secrets-master-key"
   description             = "Fernet master key used to encrypt connector secrets at rest"
   recovery_window_in_days = 30
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = local.tags
 }
 
@@ -119,6 +207,7 @@ resource "aws_secretsmanager_secret" "connector_secrets" {
   name                    = "${local.name}/connector-secrets"
   description             = "Per-connector credentials (webhook, ticketing, CRM, ...)"
   recovery_window_in_days = 30
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = local.tags
 }
 
@@ -316,6 +405,24 @@ output "secrets_arns" {
     connectors   = aws_secretsmanager_secret.connector_secrets.arn
   }
   description = "Pass into ECS task definitions as 'secrets' to inject at runtime."
+}
+
+output "kms_keys" {
+  value = {
+    data_arn       = aws_kms_key.data.arn
+    data_alias     = aws_kms_alias.data.name
+    secrets_arn    = aws_kms_key.secrets.arn
+    secrets_alias  = aws_kms_alias.secrets.name
+  }
+  description = "Customer-managed KMS keys for data and secrets encryption."
+}
+
+output "documents_bucket" {
+  value = {
+    name = aws_s3_bucket.documents.bucket
+    arn  = aws_s3_bucket.documents.arn
+  }
+  description = "Encrypted document store (SSE-KMS via the data CMK)."
 }
 
 # NOTE: The ALB listener (not included in this stub) must:

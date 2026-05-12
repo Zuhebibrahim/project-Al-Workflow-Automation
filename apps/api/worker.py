@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import signal
 import time
+from datetime import datetime
 
 from apps.api.app.config import get_settings
+from apps.api.app.db.models import DeadLetterJob
 from apps.api.app.db.session import init_engine, session_scope
 from apps.api.app.observability.logging import (
     bind_correlation,
@@ -14,6 +16,7 @@ from apps.api.app.observability.logging import (
     configure_logging,
     get_logger,
 )
+from apps.api.app.observability.metrics_registry import get_metrics_registry
 from apps.api.app.observability.tracing import setup_tracing, traced
 from apps.api.app.queue import Job
 from apps.api.app.queue_factory import get_queue
@@ -29,6 +32,45 @@ def _signal_handler(_signum, _frame):  # pragma: no cover
     global _shutdown
     _shutdown = True
     logger.info("worker.shutdown_requested")
+
+
+def _record_dead_letter(job: Job, *, error: str) -> None:
+    """Persist a DLQ row + audit event in a dedicated session.
+
+    Using a fresh session keeps the write alive after the outer
+    ``session_scope`` rolls back due to the worker re-raising. This is
+    the same pattern :func:`apps.api.app.auth._record_auth_failure`
+    uses for failed-auth audit events.
+    """
+
+    from apps.api.app.db.session import get_session_factory
+
+    factory = get_session_factory()
+    try:
+        with factory() as session:
+            session.add(
+                DeadLetterJob(
+                    job_id=job.job_id,
+                    organization_id=job.organization_id,
+                    run_id=job.run_id,
+                    queue="workflows",
+                    attempts=job.attempt,
+                    last_error=error,
+                    payload=job.payload or {},
+                    dead_lettered_at=datetime.utcnow(),
+                )
+            )
+            SqlAuditWriter(session).write(
+                organization_id=job.organization_id,
+                actor="worker",
+                action="workflow.dead_letter",
+                target_id=job.run_id,
+                target_type="workflow_run",
+                metadata={"attempt": job.attempt, "error": error},
+            )
+            session.commit()
+    except Exception as exc:  # pragma: no cover - best-effort
+        logger.warning("worker.dlq_persist_failed", extra={"error": str(exc)})
 
 
 def _process_job(job: Job) -> None:
@@ -57,21 +99,32 @@ def _process_job(job: Job) -> None:
             try:
                 service.execute(job.organization_id, job.run_id, request)
             except Exception as exc:  # noqa: BLE001 - reported via audit + retry
-                audit.write(
-                    organization_id=job.organization_id,
-                    actor="worker",
-                    action="workflow.retry" if job.attempt < job.max_attempts else "workflow.dead_letter",
-                    target_id=job.run_id,
-                    target_type="workflow_run",
-                    metadata={"attempt": job.attempt, "error": str(exc)},
-                )
-                if job.attempt < job.max_attempts:
+                will_dead_letter = job.attempt >= job.max_attempts
+                if not will_dead_letter:
+                    audit.write(
+                        organization_id=job.organization_id,
+                        actor="worker",
+                        action="workflow.retry",
+                        target_id=job.run_id,
+                        target_type="workflow_run",
+                        metadata={"attempt": job.attempt, "error": str(exc)},
+                    )
                     job.attempt += 1
                     queue = get_queue()
                     queue.enqueue(job)
                 else:
                     queue = get_queue()
                     queue.dead_letter(job, error=str(exc))
+                    # Persist DLQ + audit in a dedicated session so the
+                    # outer rollback does not wipe them out.
+                    _record_dead_letter(job, error=str(exc))
+                    try:
+                        get_metrics_registry().counter(
+                            "worker_dead_letter_total",
+                            "Jobs that exhausted retries and were moved to the DLQ.",
+                        ).inc(workflow_type=job.workflow_type, organization=job.organization_id)
+                    except Exception:  # pragma: no cover - metrics best-effort
+                        pass
                 raise
     clear_correlation()
 

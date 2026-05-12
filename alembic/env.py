@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
@@ -14,8 +15,23 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Resolution order for the database URL:
+#   1. Programmatic ``cfg.set_main_option("sqlalchemy.url", ...)`` (used by tests).
+#   2. ``DATABASE_URL`` env var (CI + ad-hoc CLI usage like
+#      ``DATABASE_URL=sqlite:///... alembic upgrade head``).
+#   3. Application settings (default, also used by the running API).
+#
+# Without (2) the alembic.ini fallback wins, which historically pointed
+# every CLI invocation at ``workflow.db`` regardless of the env var.
+_explicit_url = config.get_main_option("sqlalchemy.url")
+_default_ini_url = "sqlite:///./workflow.db"
+if not _explicit_url or _explicit_url == _default_ini_url:
+    env_url = os.environ.get("DATABASE_URL")
+    if env_url:
+        config.set_main_option("sqlalchemy.url", env_url)
+    elif not _explicit_url:
+        settings = get_settings()
+        config.set_main_option("sqlalchemy.url", settings.database_url)
 
 target_metadata = Base.metadata
 

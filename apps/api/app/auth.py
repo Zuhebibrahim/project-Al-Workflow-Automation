@@ -251,8 +251,34 @@ async def get_principal(
     x_organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
     session: Session = Depends(get_db_session),
 ) -> Principal:
-    token = _extract_bearer(authorization)
+    """Resolve the caller's :class:`Principal` from cookie or bearer token.
+
+    Resolution order:
+
+    1. OIDC session cookie (``wf_session``). If a non-expired, non-revoked
+       session row matches, we return its bound principal. The bearer
+       token is ignored so a hijacked token can't override a real login.
+    2. Bearer token (legacy API keys + dev token).
+
+    If neither succeeds, the bearer path runs first because its error
+    message is the more useful one for API clients.
+    """
+
+    settings = get_settings()
+    cookie_value = request.cookies.get(settings.oidc_session_cookie_name)
     client_ip = request.client.host if request.client else None
+    if cookie_value:
+        try:
+            from apps.api.app.sso import resolve_session_principal
+
+            session_principal = resolve_session_principal(
+                session, cookie_value=cookie_value, client_ip=client_ip
+            )
+        except Exception:  # pragma: no cover - SSO module is best-effort
+            session_principal = None
+        if session_principal is not None:
+            return session_principal
+    token = _extract_bearer(authorization)
     return authenticate(session, token, x_organization_id, client_ip=client_ip)
 
 

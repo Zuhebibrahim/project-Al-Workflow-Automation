@@ -28,6 +28,10 @@ jobs:
           DATABASE_URL: sqlite:///./ci.db
         run: |
           alembic upgrade head
+      - name: Migration drift tests
+        env:
+          APP_ENV: test
+        run: pytest -q tests/test_migrations.py
       - name: Tests
         env:
           DATABASE_URL: sqlite:///./ci.db

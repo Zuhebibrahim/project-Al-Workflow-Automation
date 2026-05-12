@@ -119,3 +119,24 @@ export interface HumanDecisionPayload {
   notes?: string;
   override_reason?: string;
 }
+
+export interface DeadLetterJob {
+  id: string;
+  job_id: string;
+  organization_id: string;
+  run_id: string;
+  queue: string;
+  attempts: number;
+  last_error: string | null;
+  dead_lettered_at: string;
+  replayed_at: string | null;
+  replayed_by: string | null;
+}
+
+export interface DeadLetterReplayResponse {
+  id: string;
+  run_id: string;
+  status: string;
+  replayed_at: string;
+  replayed_by: string;
+}

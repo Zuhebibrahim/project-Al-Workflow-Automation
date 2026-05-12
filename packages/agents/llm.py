@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Iterable, Protocol, TypedDict, runtime_checkable
 
 from apps.api.app.config import get_settings
 from packages.agents.budgets import (
@@ -22,9 +22,44 @@ from packages.agents.guardrails import (
 
 logger = logging.getLogger(__name__)
 
+# Environments in which the strict contract is relaxed (so unit tests and
+# local exploration can call ``complete_structured`` with the canonical
+# "anonymous" tenant).
+_LAX_ENVS = frozenset({"local", "test"})
+
 
 class LLMSecurityError(RuntimeError):
     """Raised when a configuration violates the LLM security policy."""
+
+
+class LLMContractError(RuntimeError):
+    """Raised when a caller violates the strict ``complete_structured`` contract."""
+
+
+class CompleteStructuredCall(TypedDict, total=False):
+    """Typed payload for ``LLMClient.complete_structured``.
+
+    The contract is intentionally strict: every production call site must
+    supply ``system``, ``user``, ``schema``, ``required_keys`` and
+    ``organization_id``. ``fallback`` is required by the runtime but lives
+    on the kwargs surface for ergonomic reasons.
+    """
+
+    system: str
+    user: str
+    schema: dict[str, Any]
+    fallback: dict[str, Any]
+    organization_id: str
+    required_keys: tuple[str, ...]
+    allowed_values: dict[str, Iterable[Any]] | None
+    temperature: float | None
+
+
+@runtime_checkable
+class StructuredSkill(Protocol):
+    """Protocol satisfied by every skill that wraps ``complete_structured``."""
+
+    def __call__(self, description: str, *, organization_id: str) -> dict[str, Any]: ...
 
 
 @dataclass
@@ -140,9 +175,23 @@ class LLMClient:
         - per-tenant budget check
         - temperature clamp + max-tokens cap
         - response schema validation (required keys, enum constraints, marker scan)
+
+        Contract (raised as :class:`LLMContractError` outside ``local``/``test``):
+        - ``required_keys`` must be non-empty.
+        - ``organization_id`` must be a real tenant (not ``"anonymous"``).
         """
 
         settings = get_settings()
+        required_keys_tuple = tuple(required_keys)
+        if settings.app_env not in _LAX_ENVS:
+            if not required_keys_tuple:
+                raise LLMContractError(
+                    "complete_structured(required_keys=...) must be non-empty outside local/test"
+                )
+            if organization_id in {"", "anonymous"}:
+                raise LLMContractError(
+                    "complete_structured(organization_id=...) must be a real tenant outside local/test"
+                )
         report = run_guardrails(user, max_chars=self.max_input_chars)
         safe_user = report.safe_text if settings.llm_redact_pii else report.sanitized
         clamped_temperature = min(temperature if temperature is not None else 0.2, self.max_temperature)
@@ -214,7 +263,7 @@ class LLMClient:
             data = json.loads(text)
             validate_output(
                 data,
-                required=required_keys,
+                required=required_keys_tuple,
                 allowed_values=allowed_values,
             )
         except (json.JSONDecodeError, OutputValidationError) as exc:
@@ -327,9 +376,12 @@ def reset_llm_client() -> None:
 
 
 __all__ = [
+    "CompleteStructuredCall",
     "LLMClient",
+    "LLMContractError",
     "LLMSecurityError",
     "StructuredCompletion",
+    "StructuredSkill",
     "get_llm_client",
     "reset_llm_client",
 ]

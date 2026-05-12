@@ -194,6 +194,7 @@ class KnowledgeDocumentModel(Base):
     source_id: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    raw_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
     source_system: Mapped[str] = mapped_column(String(100), default="manual", nullable=False)
     tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     acl_roles: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
@@ -243,6 +244,64 @@ class ConnectorConfigModel(Base):
     )
 
 
+class OidcProvider(Base):
+    """Per-organization OIDC identity provider configuration.
+
+    The ``client_secret`` column stores a JSON envelope produced by the
+    Fernet-backed secrets vault, never the raw secret. Role mapping is
+    deny-by-default: claims that don't satisfy any mapping fall back to
+    ``default_role`` if set, otherwise the login is rejected.
+    """
+
+    __tablename__ = "oidc_providers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    organization_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    issuer: Mapped[str] = mapped_column(String(500), nullable=False)
+    client_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    client_secret: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    audience: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    scopes: Mapped[str] = mapped_column(String(500), default="openid email profile", nullable=False)
+    email_claim: Mapped[str] = mapped_column(String(120), default="email", nullable=False)
+    role_claim: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    role_mapping: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    default_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    jit_provision: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_oidc_provider_per_org"),
+    )
+
+
+class OidcSession(Base):
+    """A live login session minted after an OIDC callback succeeds.
+
+    The session id is what we set in the ``wf_session`` cookie. ``revoked_at``
+    is checked on every request so a manual logout or admin revocation is
+    immediate.
+    """
+
+    __tablename__ = "oidc_sessions"
+
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    principal: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class JobRecord(Base):
     """Lightweight job ledger to back queue-driven workflow execution."""
 
@@ -262,16 +321,66 @@ class JobRecord(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class EvalResult(Base):
+    """Score row produced by the nightly RAG-as-judge run.
+
+    One row per (run, metric) pair so we can chart trends in the UI without
+    needing to query the underlying workflow_runs.
+    """
+
+    __tablename__ = "eval_results"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    run_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    organization_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    metric: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    judge_version: Mapped[str] = mapped_column(String(32), nullable=False, server_default="v1")
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, index=True
+    )
+
+
+class DeadLetterJob(Base):
+    """Persistent record of a job that exhausted its retry budget.
+
+    A DLQ row is the only way for a human to find and replay a permanently
+    failing job. ``replayed_at`` is non-null after a successful replay so
+    the same row cannot be replayed twice.
+    """
+
+    __tablename__ = "dead_letter_jobs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    job_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    organization_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    run_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    queue: Mapped[str] = mapped_column(String(64), default="workflows", nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    dead_lettered_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, index=True
+    )
+    replayed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    replayed_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
 __all__ = [
     "AgentStepModel",
     "ApiKey",
     "AuditEvent",
     "CitationModel",
     "ConnectorConfigModel",
+    "DeadLetterJob",
+    "EvalResult",
     "HumanDecisionModel",
     "JobRecord",
     "KnowledgeChunkModel",
     "KnowledgeDocumentModel",
+    "OidcProvider",
+    "OidcSession",
     "Organization",
     "ToolCallModel",
     "WorkflowRunModel",

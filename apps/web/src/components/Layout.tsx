@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import {
   ActivitySquare,
+  AlertOctagon,
   Boxes,
   Cable,
   Gauge,
@@ -11,7 +12,13 @@ import {
 } from "lucide-react";
 import { getStoredOrg, getStoredToken, setStoredOrg, setStoredToken } from "../api";
 
-export type ViewId = "inbox" | "new" | "knowledge" | "connectors" | "metrics";
+export type ViewId =
+  | "inbox"
+  | "new"
+  | "knowledge"
+  | "connectors"
+  | "metrics"
+  | "dlq";
 
 interface Props {
   active: ViewId;
@@ -25,6 +32,7 @@ const NAV: { id: ViewId; label: string; icon: ReactNode }[] = [
   { id: "knowledge", label: "Knowledge", icon: <Boxes size={16} /> },
   { id: "connectors", label: "Connectors", icon: <Cable size={16} /> },
   { id: "metrics", label: "Reliability", icon: <Gauge size={16} /> },
+  { id: "dlq", label: "Dead-letter", icon: <AlertOctagon size={16} /> },
 ];
 
 export function Layout({ active, onChange, children }: Props) {
