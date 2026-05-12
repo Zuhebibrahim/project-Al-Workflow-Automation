@@ -26,8 +26,7 @@ export function RateLimitBanner({ retryAfterSeconds, onClear }: Props) {
   return (
     <div className="global-banner" role="status">
       <Clock size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
-      Rate limit reached. Retry in <strong>{remaining}s</strong>. Pause automations or contact ops if this persists.
-      <button type="button" onClick={onClear}>Dismiss</button>
+      Rate limit. Retry in <strong>{remaining}s</strong>. <button type="button" onClick={onClear}>Dismiss</button>
     </div>
   );
 }

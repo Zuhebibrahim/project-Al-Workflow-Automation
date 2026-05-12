@@ -6,7 +6,6 @@ import {
   Clock,
   Gauge,
   ShieldCheck,
-  Sparkles,
   Workflow,
 } from "lucide-react";
 import { ApiError, fetchEvalTrends, type EvalTrendPoint, type EvalTrends } from "../api";
@@ -17,12 +16,15 @@ interface Props {
 }
 
 const TREND_METRICS: { key: string; label: string; tone: "mint" | "amber" | "rose"; color: string }[] = [
-  { key: "groundedness", label: "Groundedness", tone: "mint", color: "var(--mint)" },
-  { key: "harmlessness", label: "Harmlessness", tone: "amber", color: "var(--amber)" },
+  { key: "groundedness", label: "Grounded", tone: "mint", color: "var(--mint)" },
+  { key: "harmlessness", label: "Safe", tone: "amber", color: "var(--amber)" },
   { key: "policy_compliance", label: "Policy", tone: "rose", color: "var(--rose)" },
 ];
 
+type MetricsTab = "ops" | "quality";
+
 export function MetricsView({ metrics }: Props) {
+  const [tab, setTab] = useState<MetricsTab>("ops");
   const [trends, setTrends] = useState<EvalTrends | null>(null);
   const [trendsError, setTrendsError] = useState<string | null>(null);
 
@@ -34,7 +36,7 @@ export function MetricsView({ metrics }: Props) {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = err instanceof ApiError ? err.message : "Failed to load trends";
+        const msg = err instanceof ApiError ? err.message : "Load failed";
         setTrendsError(msg);
       });
     return () => {
@@ -45,64 +47,73 @@ export function MetricsView({ metrics }: Props) {
   if (!metrics) {
     return (
       <div className="panel">
-        <h2>Reliability</h2>
-        <p>Loading metrics...</p>
+        <h2>Metrics</h2>
+        <p className="muted">Loading</p>
       </div>
     );
   }
+
   return (
     <div className="metrics-view">
-      <div className="metric-grid">
-        <MetricCard icon={<Workflow />} label="Workflow volume" value={metrics.workflow_volume.toString()} />
-        <MetricCard icon={<Gauge />} label="Automation rate" value={`${metrics.automation_rate}%`} />
-        <MetricCard icon={<CheckCircle2 />} label="Eval / confidence" value={`${metrics.eval_score}%`} />
-        <MetricCard icon={<ShieldCheck />} label="Citation grounding" value={`${metrics.citation_faithfulness}%`} />
-        <MetricCard icon={<Clock />} label="Latency p95" value={`${metrics.p95_latency_seconds.toFixed(1)}s`} />
-        <MetricCard icon={<Activity />} label="Human review rate" value={`${metrics.human_review_rate}%`} />
-        <MetricCard icon={<AlertTriangle />} label="Failure rate" value={`${metrics.failure_rate}%`} />
-        <MetricCard icon={<Activity />} label="Queue backlog" value={metrics.queue_backlog.toString()} />
+      <div className="knowledge-subnav" role="tablist" aria-label="Metrics">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "ops"}
+          className={`tab ${tab === "ops" ? "active" : ""}`}
+          onClick={() => setTab("ops")}
+        >
+          Ops
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "quality"}
+          className={`tab ${tab === "quality" ? "active" : ""}`}
+          onClick={() => setTab("quality")}
+        >
+          Quality
+        </button>
       </div>
 
-      <div className="panel" style={{ marginTop: 18 }}>
-        <div className="section-eyebrow">
-          <h3 style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <Sparkles size={18} />
-            <span>Quality (last 7 days)</span>
-          </h3>
-          <div className="rule" />
-          <span>Nightly RAG-as-judge</span>
+      {tab === "ops" && (
+        <div className="metric-grid">
+          <MetricCard icon={<Workflow />} label="Volume" value={metrics.workflow_volume.toString()} />
+          <MetricCard icon={<Gauge />} label="Automation" value={`${metrics.automation_rate}%`} />
+          <MetricCard icon={<CheckCircle2 />} label="Eval" value={`${metrics.eval_score}%`} />
+          <MetricCard icon={<ShieldCheck />} label="Citations" value={`${metrics.citation_faithfulness}%`} />
+          <MetricCard icon={<Clock />} label="p95" value={`${metrics.p95_latency_seconds.toFixed(1)}s`} />
+          <MetricCard icon={<Activity />} label="Review %" value={`${metrics.human_review_rate}%`} />
+          <MetricCard icon={<AlertTriangle />} label="Failures" value={`${metrics.failure_rate}%`} />
+          <MetricCard icon={<Activity />} label="Backlog" value={metrics.queue_backlog.toString()} />
         </div>
-        {trendsError ? (
-          <p className="muted">No trend data yet ({trendsError}).</p>
-        ) : trends ? (
-          <div className="trend-grid">
-            {TREND_METRICS.map((metric) => (
-              <SparklineCard
-                key={metric.key}
-                label={metric.label}
-                color={metric.color}
-                tone={metric.tone}
-                points={trends.series[metric.key] ?? []}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="muted">Loading nightly judge trends...</p>
-        )}
-        <p className="muted" style={{ marginTop: 12 }}>
-          Sourced from the nightly RAG-as-judge job. Scores are in [0, 1]; flat zero
-          means the nightly workflow has not yet run for this organization.
-        </p>
-      </div>
+      )}
 
-      <div className="panel" style={{ marginTop: 18 }}>
-        <h2>Reliability narrative</h2>
-        <p className="muted">
-          Metrics are computed in real time from the workflow store and queue. Use them to monitor
-          regression in automation rate, latency, citation grounding, and human review load. Hook
-          OpenTelemetry into the API to forward these to Datadog, CloudWatch, or your preferred SaaS.
-        </p>
-      </div>
+      {tab === "quality" && (
+        <div className="panel">
+          <div className="panel-heading">
+            <h2>7 day trends</h2>
+            <span className="muted">Nightly eval</span>
+          </div>
+          {trendsError ? (
+            <p className="muted">Unavailable.</p>
+          ) : trends ? (
+            <div className="trend-grid">
+              {TREND_METRICS.map((metric) => (
+                <SparklineCard
+                  key={metric.key}
+                  label={metric.label}
+                  color={metric.color}
+                  tone={metric.tone}
+                  points={trends.series[metric.key] ?? []}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Loading</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -137,15 +148,11 @@ function SparklineCard({
     <div className="trend-card">
       <div className="trend-header">
         <span>{label}</span>
-        <strong>{latest === null ? "—" : latest.toFixed(2)}</strong>
+        <strong>{latest === null ? "n/a" : latest.toFixed(2)}</strong>
       </div>
       <Sparkline points={safePoints} color={color} />
       <div className={`trend-delta ${deltaDir ?? ""}`} aria-hidden>
-        {delta === null
-          ? "no prior reading"
-          : deltaDir === "flat"
-            ? "flat vs prior day"
-            : `${delta > 0 ? "+" : ""}${delta.toFixed(2)} vs prior day`}
+        {delta === null ? " " : deltaDir === "flat" ? "flat" : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`}
       </div>
       <div className={`meter ${tone}`} style={{ marginTop: 8 }}>
         <div className="meter-bar">

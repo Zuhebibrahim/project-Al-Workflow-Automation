@@ -13,14 +13,11 @@ export function BudgetExceededBanner({ status }: Props) {
       <Coins size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
       {isExceeded ? (
         <>
-          <strong>LLM budget exhausted</strong> for the day ({status.percent_used.toFixed(0)}% used).
-          New workflows fall back to deterministic heuristics until 00:00 UTC or
-          an admin raises the cap.
+          <strong>Budget cap hit</strong> ({status.percent_used.toFixed(0)}% used). Heuristics only until UTC midnight or a higher cap.
         </>
       ) : (
         <>
-          Approaching daily LLM cap ({status.percent_used.toFixed(0)}% used).
-          Plan large batches accordingly.
+          Near daily cap ({status.percent_used.toFixed(0)}%).
         </>
       )}
     </div>

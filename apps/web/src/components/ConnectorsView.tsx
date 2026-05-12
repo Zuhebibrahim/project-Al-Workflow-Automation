@@ -42,15 +42,12 @@ export function ConnectorsView() {
     <div className="connectors-view">
       <div className="panel">
         <div className="panel-heading">
-          <h2>Available connectors</h2>
+          <h2>Connectors</h2>
           <span>
-            <Cable size={16} /> {connectors.length} integrations
+            <Cable size={16} /> {connectors.length}
           </span>
         </div>
-        <p className="muted">
-          Connectors execute tool calls planned by the agent. Toggle and configure them per
-          tenant. High-impact connectors require human approval before execution.
-        </p>
+        <p className="muted">Toggle tools per tenant. Risky tools stay gated.</p>
         <div className="connector-list">
           {connectors.map((connector) => {
             const cfg = existingConfig(connector.name);

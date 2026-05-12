@@ -19,9 +19,7 @@ export function DevTokenWarning() {
   return (
     <div className="global-banner danger" role="status">
       <ShieldAlert size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
-      <strong>Dev token in use ({token})</strong> against a non-local environment ({APP_ENV}).
-      Rotate to a real bearer / OIDC session before going to production.
-      <button type="button" onClick={() => setDismissed(true)}>Dismiss</button>
+      <strong>Dev token</strong> in {APP_ENV}. Rotate before prod. <button type="button" onClick={() => setDismissed(true)}>Dismiss</button>
     </div>
   );
 }

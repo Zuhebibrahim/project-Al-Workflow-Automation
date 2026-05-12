@@ -35,21 +35,17 @@ export function ReviewQueueView({ workflows, onUpdate }: Props) {
     <section className="review-queue">
       <div className="panel">
         <div className="panel-heading">
-          <h2>Review queue</h2>
+          <h2>Review</h2>
           <span>
-            <ShieldQuestion size={16} /> {queue.length} awaiting decision
+            <ShieldQuestion size={16} /> {queue.length}
           </span>
         </div>
-        <p className="muted">
-          Workflows the agent paused for a human. Decisions write to the
-          audit trail and unblock the run.
-        </p>
       </div>
 
       {queue.length === 0 && (
         <div className="panel">
           <p className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <Sparkles size={14} /> Nothing waiting. Take a break, you've earned it.
+            <Sparkles size={14} /> Clear.
           </p>
         </div>
       )}
@@ -178,9 +174,7 @@ function ReviewCard({
       )}
 
       {done && (
-        <p className="muted">
-          Submitted. The run is moving forward — refresh the inbox to see the next status.
-        </p>
+        <p className="muted">Saved. Check Inbox.</p>
       )}
     </article>
   );

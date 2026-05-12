@@ -1,12 +1,5 @@
-import { useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  ClipboardList,
-  GitBranch,
-  Quote,
-  ShieldQuestion,
-  Wrench,
-} from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { submitDecision } from "../api";
 import type { HumanDecisionPayload, WorkflowRun, WorkflowStatus } from "../types";
 
@@ -57,11 +50,11 @@ export function WorkflowInbox({ workflows, selectedId, onSelect, onUpdate }: Pro
     <div className="workspace-grid">
       <aside className="panel workflow-list">
         <div className="panel-heading">
-          <h2>Workflow inbox</h2>
-          <span>{workflows.length} active</span>
+          <h2>Inbox</h2>
+          <span>{workflows.length}</span>
         </div>
         {workflows.length === 0 && (
-          <p className="muted">No workflows yet. Submit one from "New workflow".</p>
+          <p className="muted">Nothing yet. Open New.</p>
         )}
         {workflows.map((workflow) => {
           const key = statusKey(workflow.status);
@@ -109,7 +102,7 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
   return (
     <>
       <header className="run-hero">
-        <p className="eyebrow">Agent run · {humanType(run.workflow_type)}</p>
+        <p className="eyebrow">{humanType(run.workflow_type)}</p>
         <h2 className="run-title">{run.title}</h2>
         <div className="run-status-row">
           <span className={`status-pill ${key}`}>
@@ -135,7 +128,7 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
               <strong>{result.citations.length}</strong>
             </div>
             <div className="kpi">
-              <span>Tool calls</span>
+              <span>Tools</span>
               <strong>{result.tool_calls.length}</strong>
             </div>
             <div className="kpi">
@@ -146,7 +139,7 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
         )}
       </header>
 
-      <Section icon={<GitBranch size={16} />} title="Timeline" meta={`${run.steps.length} steps`}>
+      <CollapsibleSection title="Timeline" meta={`${run.steps.length}`} defaultOpen>
         <div className="timeline-vertical">
           {run.steps.map((step, idx) => {
             const stepKey = statusKey(step.status);
@@ -159,7 +152,7 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
                   <small>
                     {step.status}
                     {step.completed_at
-                      ? ` · ${new Date(step.completed_at).toLocaleTimeString()}`
+                      ? ` ${new Date(step.completed_at).toLocaleTimeString()}`
                       : ""}
                   </small>
                 </div>
@@ -167,14 +160,10 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
             );
           })}
         </div>
-      </Section>
+      </CollapsibleSection>
 
       {result && result.citations.length > 0 && (
-        <Section
-          icon={<Quote size={16} />}
-          title="Citations"
-          meta={`${result.citations.length} sources`}
-        >
+        <CollapsibleSection title="Citations" meta={`${result.citations.length}`}>
           <div className="citation-list">
             {result.citations.map((citation) => {
               const score = Math.round(citation.score * 100);
@@ -196,15 +185,11 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
               );
             })}
           </div>
-        </Section>
+        </CollapsibleSection>
       )}
 
       {result && result.tool_calls.length > 0 && (
-        <Section
-          icon={<Wrench size={16} />}
-          title="Tool plan"
-          meta={`${result.tool_calls.length} calls`}
-        >
+        <CollapsibleSection title="Tools" meta={`${result.tool_calls.length}`}>
           <div className="tool-list">
             {result.tool_calls.map((call) => {
               const callKey = statusKey(call.status);
@@ -215,34 +200,33 @@ function RunDetail({ run, onUpdate }: { run: WorkflowRun; onUpdate: (run: Workfl
                     <span className={`status-pill ${callKey}`}>{call.status}</span>
                   </div>
                   <p className="muted" style={{ margin: 0 }}>{call.response_summary}</p>
-                  <pre className="code-surface" data-label="arguments">
+                  <pre className="code-surface" data-label="args">
                     {JSON.stringify(call.arguments, null, 2)}
                   </pre>
                 </div>
               );
             })}
           </div>
-        </Section>
+        </CollapsibleSection>
       )}
 
       {result && Object.keys(result.structured_output).length > 0 && (
-        <Section icon={<ClipboardList size={16} />} title="Structured output">
+        <CollapsibleSection title="Output">
           <pre className="code-surface" data-label="json">
             {JSON.stringify(result.structured_output, null, 2)}
           </pre>
-        </Section>
+        </CollapsibleSection>
       )}
 
       {run.status === "waiting_for_human" && (
-        <Section icon={<ShieldQuestion size={16} />} title="Human review">
+        <CollapsibleSection title="Review" defaultOpen>
           <ReviewForm runId={run.id} onUpdate={onUpdate} />
-        </Section>
+        </CollapsibleSection>
       )}
 
       {run.status === "completed" && (
         <p className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <CheckCircle2 size={14} /> Workflow finished. Audit log captured all citations and tool
-          calls.
+          <CheckCircle2 size={14} /> Done.
         </p>
       )}
     </>
@@ -367,28 +351,24 @@ function ReviewForm({
   );
 }
 
-function Section({
-  icon,
+function CollapsibleSection({
   title,
   meta,
+  defaultOpen = false,
   children,
 }: {
-  icon: React.ReactNode;
   title: string;
   meta?: string;
-  children: React.ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <div className="section">
-      <div className="section-eyebrow">
-        <h3 style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          {icon}
-          <span>{title}</span>
-        </h3>
-        <div className="rule" />
-        {meta && <span>{meta}</span>}
-      </div>
-      {children}
-    </div>
+    <details className="collapsible-section" open={defaultOpen}>
+      <summary>
+        <span>{title}</span>
+        {meta ? <span className="muted" style={{ fontSize: "0.82rem", fontWeight: 500 }}>{meta}</span> : null}
+      </summary>
+      <div className="collapsible-body">{children}</div>
+    </details>
   );
 }

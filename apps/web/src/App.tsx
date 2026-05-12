@@ -38,26 +38,26 @@ function App() {
   const { principal } = usePrincipal();
   const isAdmin = principal?.is_admin ?? false;
 
-  const handleApiError = useCallback((err: unknown, context: string) => {
+  const handleApiError = useCallback((err: unknown) => {
     if (err instanceof ApiError) {
       if (err.code === "rate_limited") {
         setRetryAfter(err.retryAfter ?? 30);
         toastStore.push({
           kind: "warn",
-          title: "Rate limit reached",
-          message: `Retry in ${err.retryAfter ?? 30}s`,
+          title: "Slow down",
+          message: `${err.retryAfter ?? 30}s`,
         });
       } else if (err.code === "unauthorized" || err.code === "forbidden") {
         toastStore.push({
           kind: "error",
-          title: "Auth failed",
+          title: "Auth",
           message: err.message,
         });
       } else if (err.status >= 500) {
         toastStore.push({
           kind: "error",
-          title: "Server error",
-          message: `${context}: ${err.message}`,
+          title: "Server",
+          message: err.message,
         });
       }
       setError(`${err.code}: ${err.message}`);
@@ -74,7 +74,7 @@ function App() {
       setSelectedId((current) => current ?? runs[0]?.id ?? null);
       setError(null);
     } catch (err) {
-      handleApiError(err, "refresh");
+      handleApiError(err);
     }
   }, [handleApiError]);
 
@@ -188,8 +188,8 @@ function App() {
         onClear={() => setRetryAfter(null)}
       />
       {error && (
-        <div className="banner">
-          API error: {error} <button onClick={() => void refresh()}>Retry</button>
+        <div className="banner" title={error ?? undefined}>
+          Sync failed. <button onClick={() => void refresh()}>Retry</button>
         </div>
       )}
       {content}

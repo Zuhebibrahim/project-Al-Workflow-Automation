@@ -46,15 +46,11 @@ export function MySubmissionsView({ workflows, principal }: Props) {
     <section className="my-submissions">
       <div className="panel">
         <div className="panel-heading">
-          <h2>My submissions</h2>
+          <h2>Mine</h2>
           <span>
-            <Inbox size={16} /> {mine.length} total
+            <Inbox size={16} /> {mine.length}
           </span>
         </div>
-        <p className="muted">
-          Workflows you've submitted. The agent processes them in the background and
-          surfaces a "Needs review" pill when something needs your attention.
-        </p>
         <div className="kpi-strip">
           {(["queued", "running", "waiting_for_human", "completed", "failed"] as const).map(
             (st) => (
@@ -70,9 +66,7 @@ export function MySubmissionsView({ workflows, principal }: Props) {
       <div className="panel" style={{ display: "grid", gap: 10 }}>
         {mine.length === 0 && (
           <p className="muted">
-            {principal
-              ? "Nothing yet. Head to \"New workflow\" to submit your first run."
-              : "Sign in to see your submissions."}
+            {principal ? "Empty. Open New." : "Sign in."}
           </p>
         )}
         {mine.map((run) => {

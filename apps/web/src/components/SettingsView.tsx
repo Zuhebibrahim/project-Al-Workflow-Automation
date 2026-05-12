@@ -20,9 +20,9 @@ interface Props {
 }
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: "idp", label: "Identity provider", icon: <KeyRound size={14} /> },
+  { id: "idp", label: "OIDC", icon: <KeyRound size={14} /> },
   { id: "budgets", label: "Budgets", icon: <CircleDollarSign size={14} /> },
-  { id: "members", label: "Members", icon: <Users size={14} /> },
+  { id: "members", label: "Keys", icon: <Users size={14} /> },
 ];
 
 export function SettingsView({ principal }: Props) {
@@ -371,14 +371,12 @@ function MembersPanel() {
   return (
     <div className="panel">
       <div className="section-eyebrow">
-        <h3>Members</h3>
+        <h3>Keys</h3>
         <div className="rule" />
-        <span>API key principals (no secrets)</span>
+        <span>Principals</span>
       </div>
       <p className="muted">
-        Each row is an active API key — the only durable record of "who can authenticate"
-        until a real User table is introduced. To rotate, revoke at the key store and issue a
-        new one via the CLI (the hash is never shown here).
+        API keys only. No secrets shown.
       </p>
       {error && <p className="error">{error}</p>}
       {members === null && !error && <p className="muted">Loading…</p>}

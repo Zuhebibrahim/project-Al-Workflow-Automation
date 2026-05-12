@@ -10,10 +10,8 @@ interface Props {
 }
 
 /**
- * Render-time role guard. The backend is still the source of truth — these
- * routes are also gated server-side via `make_secure_router(require_role=...)`
- * — but the SPA hides the surface to avoid a confusing 403 round-trip and
- * to keep nav semantics honest for the current user.
+ * Render-time role guard. Backend still enforces access; this only hides nav
+ * targets so users do not hit a bare 403.
  */
 export function RequireRole({ principal, required, children }: Props) {
   if (principal && hasRole(principal.role, required)) {
@@ -33,14 +31,14 @@ export function RequireRole({ principal, required, children }: Props) {
         <h2 style={{ margin: 0 }}>Not authorized</h2>
       </div>
       <p className="muted" style={{ margin: 0 }}>
-        This area requires the <strong>{required}</strong> role.
+        <strong>{required}</strong> role required.
         {principal ? (
           <>
-            {" "}You are signed in as <strong>{principal.principal}</strong> with role{" "}
-            <strong>{principal.role}</strong>.
+            {" "}
+            You are <strong>{principal.principal}</strong> ({principal.role}).
           </>
         ) : (
-          <> No principal could be resolved — your session may have expired.</>
+          <> No session.</>
         )}
       </p>
     </div>

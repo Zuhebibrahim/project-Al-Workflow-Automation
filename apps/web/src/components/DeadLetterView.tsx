@@ -75,7 +75,7 @@ export function DeadLetterView({ isAdmin }: Props) {
       <header className="dlq-action-bar">
         <div className="dlq-heading">
           <AlertOctagon size={20} />
-          <h2>Dead-letter queue</h2>
+          <h2>DLQ</h2>
           <span className={`status-pill ${pending > 0 ? "failed" : "completed"}`}>
             {pending} pending
           </span>
@@ -93,13 +93,13 @@ export function DeadLetterView({ isAdmin }: Props) {
 
       {!isAdmin && (
         <p className="global-banner">
-          You need the <strong>admin</strong> role to replay jobs from the DLQ.
+          Admin role required to replay.
         </p>
       )}
       {error && <p className="global-banner danger">{error}</p>}
 
       {rows.length === 0 ? (
-        <p className="muted">No dead-lettered jobs.</p>
+        <p className="muted">Empty.</p>
       ) : (
         <div className="dlq-list">
           {rows.map((row) => {
@@ -131,7 +131,7 @@ export function DeadLetterView({ isAdmin }: Props) {
                 </div>
                 <div className="dlq-meta">
                   <span className="chip">attempts {row.attempts}</span>
-                  <span>dead-lettered {relativeTime(row.dead_lettered_at)}</span>
+                  <span>{relativeTime(row.dead_lettered_at)}</span>
                   <span title={row.dead_lettered_at} className="muted">
                     {new Date(row.dead_lettered_at).toLocaleString()}
                   </span>
@@ -140,7 +140,7 @@ export function DeadLetterView({ isAdmin }: Props) {
                 {row.last_error && (
                   <details>
                     <summary>Last error</summary>
-                    <pre className="code-surface" data-label="stderr">{row.last_error}</pre>
+                    <pre className="code-surface" data-label="log">{row.last_error}</pre>
                   </details>
                 )}
               </article>
