@@ -1,5 +1,15 @@
-export type WorkflowType = "ticket_triage" | "document_analysis" | "reporting" | "approval";
-export type WorkflowStatus = "queued" | "running" | "waiting_for_human" | "completed" | "failed";
+export type WorkflowType =
+  | "ticket_triage"
+  | "document_analysis"
+  | "reporting"
+  | "approval";
+
+export type WorkflowStatus =
+  | "queued"
+  | "running"
+  | "waiting_for_human"
+  | "completed"
+  | "failed";
 
 export interface Citation {
   source_id: string;
@@ -22,7 +32,7 @@ export interface AgentStep {
   status: string;
   summary: string;
   started_at: string;
-  completed_at?: string;
+  completed_at?: string | null;
 }
 
 export interface WorkflowResult {
@@ -37,21 +47,75 @@ export interface WorkflowResult {
 
 export interface WorkflowRun {
   id: string;
+  organization_id: string;
   workflow_type: WorkflowType;
   status: WorkflowStatus;
   title: string;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
   steps: AgentStep[];
-  result?: WorkflowResult;
+  result?: WorkflowResult | null;
+  error_message?: string | null;
 }
 
 export interface Metrics {
   workflow_volume: number;
   automation_rate: number;
   human_review_rate: number;
+  failure_rate: number;
   p95_latency_seconds: number;
+  avg_latency_seconds: number;
   citation_faithfulness: number;
   tool_error_rate: number;
   eval_score: number;
+  queue_backlog: number;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  organization_id: string;
+  source_id: string;
+  title: string;
+  body: string;
+  source_system: string;
+  tags: string[];
+  acl_roles: string[];
+  updated_at: string;
+}
+
+export interface ConnectorListing {
+  name: string;
+  requires_approval: boolean;
+}
+
+export interface ConnectorConfig {
+  id: string;
+  organization_id: string;
+  connector: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  secrets_ref?: string | null;
+  updated_at: string;
+}
+
+export interface RetrievalPreview {
+  citations: Citation[];
+}
+
+export interface WorkflowRequestPayload {
+  workflow_type: WorkflowType;
+  title: string;
+  description: string;
+  priority?: string;
+  source_system?: string;
+  payload?: Record<string, unknown>;
+  idempotency_key?: string;
+}
+
+export interface HumanDecisionPayload {
+  decision: string;
+  reviewer: string;
+  notes?: string;
+  override_reason?: string;
 }

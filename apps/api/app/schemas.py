@@ -51,6 +51,8 @@ class WorkflowRequest(BaseModel):
     source_system: str = "demo"
     priority: str = "medium"
     payload: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str | None = None
+    organization_id: str | None = None
 
 
 class WorkflowResult(BaseModel):
@@ -65,14 +67,16 @@ class WorkflowResult(BaseModel):
 
 class WorkflowRun(BaseModel):
     id: str
-    organization_id: str = "northstar-claims"
+    organization_id: str = "demo-org"
     workflow_type: WorkflowType
     status: WorkflowStatus
     title: str
+    created_by: str | None = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
     steps: list[AgentStep] = Field(default_factory=list)
     result: WorkflowResult | None = None
+    error_message: str | None = None
 
 
 class HumanDecision(BaseModel):
@@ -80,3 +84,60 @@ class HumanDecision(BaseModel):
     reviewer: str
     notes: str = ""
     override_reason: str | None = None
+
+
+class Metrics(BaseModel):
+    workflow_volume: int
+    automation_rate: float
+    human_review_rate: float
+    failure_rate: float
+    p95_latency_seconds: float
+    avg_latency_seconds: float
+    citation_faithfulness: float
+    tool_error_rate: float
+    eval_score: float
+    queue_backlog: int
+
+
+class KnowledgeDocumentIn(BaseModel):
+    source_id: str
+    title: str
+    body: str
+    source_system: str = "manual"
+    tags: list[str] = Field(default_factory=list)
+    acl_roles: list[str] = Field(default_factory=list)
+
+
+class KnowledgeDocumentOut(BaseModel):
+    id: str
+    organization_id: str
+    source_id: str
+    title: str
+    body: str
+    source_system: str
+    tags: list[str]
+    acl_roles: list[str]
+    updated_at: datetime
+
+
+class KnowledgeRetrieveRequest(BaseModel):
+    query: str
+    workflow_type: str = "ticket_triage"
+    limit: int = 5
+
+
+class ConnectorConfigIn(BaseModel):
+    connector: str
+    enabled: bool = True
+    config: dict[str, Any] = Field(default_factory=dict)
+    secrets_ref: str | None = None
+
+
+class ConnectorConfigOut(BaseModel):
+    id: str
+    organization_id: str
+    connector: str
+    enabled: bool
+    config: dict[str, Any]
+    secrets_ref: str | None
+    updated_at: datetime

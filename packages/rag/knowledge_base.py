@@ -1,3 +1,14 @@
+"""RAG retrieval over an in-process seeded knowledge base.
+
+Retrieval is hybrid: cosine similarity against embeddings (or a hashed
+fallback when no LLM is configured) combined with workflow-type weighting and
+keyword scoring. Tenant-aware retrieval and ACL enforcement happen in
+:mod:`packages.rag.retriever`; this module exposes the legacy ``retrieve``
+function for backwards compatibility with existing code paths.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import date
 
@@ -11,9 +22,10 @@ class KnowledgeDocument:
     body: str
     updated_at: date
     tags: tuple[str, ...]
+    acl_roles: tuple[str, ...] = ()
 
 
-DOCUMENTS = [
+DOCUMENTS: list[KnowledgeDocument] = [
     KnowledgeDocument(
         source_id="kb-ticket-routing-001",
         title="Northstar Ticket Routing Matrix",
@@ -58,6 +70,8 @@ DOCUMENTS = [
 
 
 def retrieve(query: str, workflow_type: str, limit: int = 3) -> list[Citation]:
+    """Legacy lexical retrieval used by demo paths and tests."""
+
     terms = set(query.lower().split()) | {workflow_type.replace("_", " ")}
     scored: list[tuple[float, KnowledgeDocument]] = []
 

@@ -1,30 +1,106 @@
-from datetime import datetime
-from uuid import uuid4
+"""FastAPI entry point for the Enterprise AI Workflow Automation Platform."""
 
-from fastapi import FastAPI, HTTPException
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from apps.api.app.auth import Principal, ensure_organization, get_principal, require_roles
 from apps.api.app.config import get_settings
-from apps.api.app.schemas import AgentStep, HumanDecision, WorkflowRequest, WorkflowRun, WorkflowStatus
-from apps.api.app.store import workflow_store
-from packages.agents.workflows import run_workflow
-from packages.evals.metrics import demo_metrics
+from apps.api.app.db.models import ConnectorConfigModel
+from apps.api.app.db.session import init_engine
+from apps.api.app.dependencies import get_db_session
+from apps.api.app.observability.logging import bind_correlation, configure_logging, get_logger
+from apps.api.app.observability.metrics_registry import get_metrics_registry
+from apps.api.app.observability.middleware import CorrelationMiddleware
+from apps.api.app.observability.tracing import setup_tracing
+from apps.api.app.queue_factory import get_queue
+from apps.api.app.security.middleware import install_security_middleware
+from apps.api.app.security.secrets_vault import get_secrets_vault
+from apps.api.app.schemas import (
+    ConnectorConfigIn,
+    ConnectorConfigOut,
+    HumanDecision,
+    KnowledgeDocumentIn,
+    KnowledgeDocumentOut,
+    KnowledgeRetrieveRequest,
+    Metrics,
+    WorkflowRequest,
+    WorkflowRun,
+)
+from apps.api.app.services.workflow_service import WorkflowService
+from packages.connectors import build_default_registry
+from packages.evals.metrics import compute_metrics
+from packages.rag.ingestion import KnowledgeIngestionService
+from packages.rag.retriever import TenantAwareRetriever
 
+logger = get_logger("api")
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    configure_logging(level=settings.log_level, json_output=(settings.log_format == "json"))
+    setup_tracing()
+    init_engine()
+    logger.info("startup", extra={"env": settings.app_env})
+    _ensure_demo_org()
+    yield
+    logger.info("shutdown")
+
 
 app = FastAPI(
     title="Enterprise AI Workflow Automation Platform",
-    version="0.1.0",
-    description="FDE-oriented workflow automation API with agent runs, RAG, tools, evals, and auditability.",
+    version="0.2.0",
+    description=(
+        "Production-shaped workflow automation API: durable persistence, tenant-aware auth, "
+        "Redis-backed queue, LangGraph workflow runtime, RAG with citations, and audit trails."
+    ),
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.web_origin, "http://localhost:5173"],
+    allow_origins=settings.cors_origins or [settings.web_origin],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Organization-Id",
+        "X-Request-Id",
+        "Idempotency-Key",
+    ],
+    expose_headers=["X-Request-Id"],
+    max_age=600,
 )
+if settings.allowed_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+install_security_middleware(app, settings)
+app.add_middleware(CorrelationMiddleware)
+
+
+def _ensure_demo_org() -> None:
+    """Make sure the default org row exists so dev API keys/tokens have a tenant."""
+
+    from apps.api.app.db.session import session_scope
+
+    try:
+        with session_scope() as session:
+            ensure_organization(session, settings.auth_default_org, name="Demo Organization")
+    except Exception as exc:  # pragma: no cover - dev convenience
+        logger.warning("Could not ensure demo org: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Public endpoints
+# ---------------------------------------------------------------------------
 
 
 @app.get("/health")
@@ -32,79 +108,261 @@ def health() -> dict[str, str]:
     return {"status": "ok", "environment": settings.app_env}
 
 
-@app.get("/workflows")
-def list_workflows() -> list[WorkflowRun]:
-    if not workflow_store.list():
-        seed_demo_runs()
-    return workflow_store.list()
+# ---------------------------------------------------------------------------
+# Workflow endpoints
+# ---------------------------------------------------------------------------
 
 
-@app.post("/workflows", status_code=201)
-def create_workflow(request: WorkflowRequest) -> WorkflowRun:
-    run = WorkflowRun(
-        id=str(uuid4()),
-        workflow_type=request.workflow_type,
-        status=WorkflowStatus.running,
-        title=request.title,
+@app.get("/workflows", response_model=list[WorkflowRun])
+def list_workflows(
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> list[WorkflowRun]:
+    bind_correlation(organization_id=principal.organization_id, actor=principal.principal)
+    service = WorkflowService(session)
+    runs = service.list_runs(principal.organization_id)
+    if not runs and settings.app_env in {"local", "dev"}:
+        runs = _seed_demo_runs(service, principal)
+    return runs
+
+
+@app.post("/workflows", status_code=201, response_model=WorkflowRun)
+def create_workflow(
+    request: WorkflowRequest,
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> WorkflowRun:
+    bind_correlation(
+        organization_id=principal.organization_id,
+        actor=principal.principal,
+        workflow_type=request.workflow_type.value,
     )
-    workflow_store.save(run)
-
-    try:
-        state = run_workflow(request)
-    except Exception as exc:  # pragma: no cover - API converts agent errors into run state.
-        run.status = WorkflowStatus.failed
-        run.updated_at = datetime.utcnow()
-        workflow_store.save(run)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    run.steps = state.steps
-    run.result = state.result
-    run.status = (
-        WorkflowStatus.waiting_for_human
-        if state.result and state.result.requires_human_review
-        else WorkflowStatus.completed
+    if idempotency_key and not request.idempotency_key:
+        request = request.model_copy(update={"idempotency_key": idempotency_key})
+    if settings.require_idempotency_key and not request.idempotency_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Idempotency-Key header is required",
+        )
+    service = WorkflowService(session)
+    return service.submit(
+        request=request,
+        organization_id=principal.organization_id,
+        principal=principal.principal,
     )
-    run.updated_at = datetime.utcnow()
-    return workflow_store.save(run)
 
 
-@app.get("/workflows/{run_id}")
-def get_workflow(run_id: str) -> WorkflowRun:
-    run = workflow_store.get(run_id)
+@app.get("/workflows/{run_id}", response_model=WorkflowRun)
+def get_workflow(
+    run_id: str,
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> WorkflowRun:
+    service = WorkflowService(session)
+    run = service.repo.get(principal.organization_id, run_id)
     if not run:
-        raise HTTPException(status_code=404, detail="Workflow run not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow run not found")
     return run
 
 
-@app.post("/workflows/{run_id}/decision")
-def submit_human_decision(run_id: str, decision: HumanDecision) -> WorkflowRun:
-    run = workflow_store.get(run_id)
-    if not run:
-        raise HTTPException(status_code=404, detail="Workflow run not found")
-
-    if run.status != WorkflowStatus.waiting_for_human:
-        raise HTTPException(status_code=409, detail="Workflow is not waiting for human review")
-
-    run.steps.append(
-        AgentStep(
-            name="human_review",
-            status="completed",
-            summary=f"{decision.reviewer} submitted decision: {decision.decision}. {decision.notes}",
-            started_at=datetime.utcnow(),
-            completed_at=datetime.utcnow(),
+@app.post("/workflows/{run_id}/decision", response_model=WorkflowRun)
+def submit_human_decision(
+    run_id: str,
+    decision: HumanDecision,
+    principal: Principal = Depends(require_roles("reviewer", "admin")),
+    session: Session = Depends(get_db_session),
+) -> WorkflowRun:
+    service = WorkflowService(session)
+    try:
+        return service.submit_decision(
+            organization_id=principal.organization_id,
+            run_id=run_id,
+            decision=decision,
+            principal=principal.principal,
         )
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow run not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Knowledge endpoints
+# ---------------------------------------------------------------------------
+
+
+@app.get("/knowledge/documents", response_model=list[KnowledgeDocumentOut])
+def list_knowledge(
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> list[KnowledgeDocumentOut]:
+    service = KnowledgeIngestionService(session)
+    return service.list(principal.organization_id)
+
+
+@app.post("/knowledge/documents", response_model=KnowledgeDocumentOut, status_code=201)
+def upsert_knowledge(
+    document: KnowledgeDocumentIn,
+    principal: Principal = Depends(require_roles("member", "reviewer", "admin")),
+    session: Session = Depends(get_db_session),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> KnowledgeDocumentOut:
+    if settings.require_idempotency_key and not idempotency_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Idempotency-Key header is required",
+        )
+    ensure_organization(session, principal.organization_id)
+    service = KnowledgeIngestionService(session)
+    return service.upsert(principal.organization_id, document)
+
+
+@app.delete("/knowledge/documents/{source_id}", status_code=204)
+def delete_knowledge(
+    source_id: str,
+    principal: Principal = Depends(require_roles("admin")),
+    session: Session = Depends(get_db_session),
+) -> None:
+    service = KnowledgeIngestionService(session)
+    if not service.delete(principal.organization_id, source_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+
+@app.post("/knowledge/retrieve")
+def preview_retrieval(
+    payload: KnowledgeRetrieveRequest,
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    retriever = TenantAwareRetriever(session=session)
+    citations = retriever.retrieve(
+        organization_id=principal.organization_id,
+        role=principal.role,
+        query=payload.query,
+        workflow_type=payload.workflow_type,
+        limit=payload.limit,
     )
-    run.status = WorkflowStatus.completed
-    run.updated_at = datetime.utcnow()
-    return workflow_store.save(run)
+    return {"citations": [c.model_dump() for c in citations]}
 
 
-@app.get("/metrics")
-def metrics() -> dict:
-    return demo_metrics(workflow_store.list())
+# ---------------------------------------------------------------------------
+# Connector endpoints
+# ---------------------------------------------------------------------------
 
 
-def seed_demo_runs() -> None:
+@app.get("/connectors")
+def list_connectors(principal: Principal = Depends(get_principal)) -> dict:
+    registry = build_default_registry()
+    return {
+        "connectors": [
+            {
+                "name": name,
+                "requires_approval": registry.get(name).requires_approval if registry.get(name) else True,
+            }
+            for name in registry.names()
+        ]
+    }
+
+
+@app.get("/connectors/configs", response_model=list[ConnectorConfigOut])
+def list_connector_configs(
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> list[ConnectorConfigOut]:
+    stmt = select(ConnectorConfigModel).where(
+        ConnectorConfigModel.organization_id == principal.organization_id
+    )
+    vault = get_secrets_vault()
+    return [
+        ConnectorConfigOut(
+            id=row.id,
+            organization_id=row.organization_id,
+            connector=row.connector,
+            enabled=row.enabled,
+            config=vault.public_view(row.config or {}),
+            secrets_ref=row.secrets_ref,
+            updated_at=row.updated_at,
+        )
+        for row in session.scalars(stmt).all()
+    ]
+
+
+@app.put("/connectors/configs", response_model=ConnectorConfigOut)
+def upsert_connector_config(
+    payload: ConnectorConfigIn,
+    principal: Principal = Depends(require_roles("admin")),
+    session: Session = Depends(get_db_session),
+) -> ConnectorConfigOut:
+    ensure_organization(session, principal.organization_id)
+    stmt = select(ConnectorConfigModel).where(
+        ConnectorConfigModel.organization_id == principal.organization_id,
+        ConnectorConfigModel.connector == payload.connector,
+    )
+    row = session.scalars(stmt).first()
+    from datetime import datetime
+
+    vault = get_secrets_vault()
+    encrypted_config = vault.encrypt(payload.config or {})
+
+    if row is None:
+        row = ConnectorConfigModel(
+            organization_id=principal.organization_id,
+            connector=payload.connector,
+            enabled=payload.enabled,
+            config=encrypted_config,
+            secrets_ref=payload.secrets_ref,
+        )
+        session.add(row)
+    else:
+        row.enabled = payload.enabled
+        row.config = encrypted_config
+        row.secrets_ref = payload.secrets_ref
+        row.updated_at = datetime.utcnow()
+    session.flush()
+    return ConnectorConfigOut(
+        id=row.id,
+        organization_id=row.organization_id,
+        connector=row.connector,
+        enabled=row.enabled,
+        config=vault.public_view(row.config or {}),
+        secrets_ref=row.secrets_ref,
+        updated_at=row.updated_at,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
+
+
+@app.get("/metrics", response_model=Metrics)
+def metrics(
+    principal: Principal = Depends(get_principal),
+    session: Session = Depends(get_db_session),
+) -> Metrics:
+    service = WorkflowService(session)
+    runs = service.list_runs(principal.organization_id, limit=200)
+    backlog = service.queue_backlog()
+    payload = compute_metrics(runs, queue_backlog=backlog)
+    return Metrics(**payload)
+
+
+@app.get("/metrics/prometheus", response_class=PlainTextResponse)
+def prometheus_metrics() -> PlainTextResponse:
+    """Prometheus exposition format for scraping process-level metrics."""
+
+    return PlainTextResponse(get_metrics_registry().render_prometheus())
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _seed_demo_runs(service: WorkflowService, principal: Principal) -> list[WorkflowRun]:
+    """Best-effort demo seeding so a fresh local environment has examples."""
+
     demo_requests = [
         WorkflowRequest(
             workflow_type="ticket_triage",
@@ -129,6 +387,23 @@ def seed_demo_runs() -> None:
             description="Request asks for an exception over $25,000 in a regulated market.",
         ),
     ]
-
+    seeded: list[WorkflowRun] = []
     for request in demo_requests:
-        create_workflow(request)
+        try:
+            seeded.append(
+                service.submit(
+                    request=request,
+                    organization_id=principal.organization_id,
+                    principal=principal.principal,
+                )
+            )
+        except Exception as exc:  # pragma: no cover - dev convenience
+            logger.warning("Failed to seed demo run: %s", exc)
+    return seeded
+
+
+# Ensure queue lazy init so dependencies don't fail when missing Redis.
+try:
+    get_queue()
+except Exception:  # pragma: no cover
+    pass

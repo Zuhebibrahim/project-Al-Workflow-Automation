@@ -1,3 +1,11 @@
+"""Legacy in-memory store kept for backwards compatibility and tests.
+
+New code should use ``apps.api.app.repository.SqlWorkflowRepository`` via the
+FastAPI dependencies defined in :mod:`apps.api.app.dependencies`.
+"""
+
+from __future__ import annotations
+
 from collections import OrderedDict
 
 from apps.api.app.schemas import WorkflowRun, WorkflowStatus
@@ -21,6 +29,9 @@ class InMemoryWorkflowStore:
 
     def by_status(self, status: WorkflowStatus) -> list[WorkflowRun]:
         return [run for run in self.list() if run.status == status]
+
+    def clear(self) -> None:
+        self._runs.clear()
 
 
 workflow_store = InMemoryWorkflowStore()

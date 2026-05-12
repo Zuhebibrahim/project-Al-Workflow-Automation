@@ -59,6 +59,18 @@ Core entities:
 
 Enterprise actions are typed, idempotent, and auditable. Destructive or externally visible actions require human approval unless the customer configuration marks the action as low risk. Tool calls include request IDs so retries do not duplicate side effects.
 
+## Security Boundaries
+
+Each layer in the diagram is also a defense-in-depth boundary:
+
+- **Network → API**: WAFv2 ACL + TLS 1.2+ at the ALB; FastAPI middleware adds strict CORS, security headers, body-size caps, and rate limits.
+- **API → Agent runtime**: bearer + API-key auth with constant-time compare, RBAC, tenant scoping, idempotency replay, and audited auth failures.
+- **Agent → LLM**: input sanitization, PII redaction, jailbreak detection, output schema validation, model/base-URL allowlist, per-tenant token + USD budgets, and temperature/max-tokens clamps.
+- **Agent → RAG**: tenant-scoped retrieval with ACL filtering and freshness signals.
+- **Agent → Tools**: SSRF-blocking outbound URL policy, Fernet-encrypted connector secrets at rest, mandatory human-approval gate on `requires_approval=True` tools, idempotency replay, and a per-connector circuit breaker.
+
+Full controls, rotation cadences, and incident-response steps are documented in [`security.md`](security.md).
+
 ## Runtime Choice
 
 The scaffold keeps the workflow implementation pure Python and LangGraph-shaped so the project can run locally without external services. Production integration can replace the simple graph runner with LangGraph nodes while keeping the same state model, skills, tools, and API contracts.
