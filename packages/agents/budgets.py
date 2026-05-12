@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from apps.api.app.config import Settings, get_settings
 
@@ -93,7 +92,7 @@ class TenantBudgetTracker:
         self._tried_redis = redis_client is not None
 
     def _today(self) -> str:
-        return datetime.now(timezone.utc).strftime("%Y%m%d")
+        return datetime.now(UTC).strftime("%Y%m%d")
 
     def _tokens_key(self, organization_id: str) -> str:
         return f"llm:tokens:{organization_id}:{self._today()}"

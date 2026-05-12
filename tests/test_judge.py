@@ -15,7 +15,6 @@ from apps.api.app.schemas import (
     WorkflowStatus,
     WorkflowType,
 )
-from packages.evals.datasets import golden_workflow_runs
 from packages.evals.judge import JUDGE_VERSION, METRICS, JudgeScores, RagJudge
 from packages.evals.judge_runner import main as judge_main
 

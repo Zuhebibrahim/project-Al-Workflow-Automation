@@ -17,6 +17,10 @@ os.environ.setdefault("AUTH_DEFAULT_ROLE", "admin")
 os.environ.setdefault("ENABLE_ASYNC_EXECUTION", "false")
 os.environ.setdefault("LOG_FORMAT", "text")
 os.environ.setdefault("LLM_ENABLED", "false")
+# SSO tests require OIDC routes to be registered; a developer .env may set
+# OIDC_ENABLED=false for local demos — force true for pytest via os.environ
+# so it wins over pydantic's env_file parsing.
+os.environ["OIDC_ENABLED"] = "true"
 # Use a permissive rate limit during the test session so unrelated tests
 # don't trip the limiter; the security tests configure their own values.
 os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "10000")
@@ -94,7 +98,6 @@ def engine(temp_db_url):
     from sqlalchemy import inspect, text
 
     from alembic import command
-
     from apps.api.app.db.models import Base
     from apps.api.app.db.session import init_engine
 

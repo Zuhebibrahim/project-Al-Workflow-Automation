@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from fastapi import Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,7 +21,6 @@ from apps.api.app.dependencies import get_db_session
 from apps.api.app.security.router import make_secure_router
 from apps.api.app.security.secrets_vault import get_secrets_vault
 from apps.api.app.sso.routes import get_oidc_flow
-from fastapi import Depends, HTTPException, status
 
 
 class OidcProviderIn(BaseModel):

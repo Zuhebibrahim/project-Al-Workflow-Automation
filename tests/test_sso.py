@@ -18,7 +18,6 @@ import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-
 # ---------------------------------------------------------------------------
 # Stub IdP infrastructure
 # ---------------------------------------------------------------------------
@@ -436,9 +435,9 @@ def test_admin_oidc_secret_round_trip_is_encrypted(client, auth_headers, configu
 def test_session_principal_resolution_respects_expiry(engine):
     """Expired sessions must not authenticate even if the cookie matches."""
 
+    from apps.api.app.db.models import OidcSession, Organization
     from apps.api.app.db.session import get_session_factory
     from apps.api.app.sso import resolve_session_principal
-    from apps.api.app.db.models import OidcSession, Organization
 
     factory = get_session_factory()
     with factory() as session:

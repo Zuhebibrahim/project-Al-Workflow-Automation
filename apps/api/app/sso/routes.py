@@ -200,7 +200,6 @@ def oidc_logout(
     session: Session = Depends(get_db_session),
     wf_session: Annotated[str | None, Cookie()] = None,
 ) -> dict[str, str]:
-    settings = get_settings()
     if wf_session:
         row = session.get(OidcSession, wf_session)
         if row and row.revoked_at is None:

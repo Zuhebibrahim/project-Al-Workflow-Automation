@@ -42,7 +42,7 @@ def test_connector_circuit_breaker_opens_and_resets(monkeypatch):
     monkeypatch.setenv("CONNECTOR_BREAKER_ERROR_THRESHOLD", "2")
     monkeypatch.setenv("CONNECTOR_BREAKER_WINDOW_SECONDS", "60")
     from apps.api.app.config import reload_settings
-    from packages.connectors.security import reset_circuit_breaker, get_circuit_breaker
+    from packages.connectors.security import get_circuit_breaker, reset_circuit_breaker
 
     reload_settings()
     reset_circuit_breaker()

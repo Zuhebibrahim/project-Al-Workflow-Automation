@@ -13,6 +13,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from apps.api.app.admin.dlq import router as dlq_router
 from apps.api.app.auth import Principal, ensure_organization, get_principal, require_roles
 from apps.api.app.config import get_settings
 from apps.api.app.db.models import ConnectorConfigModel, EvalResult
@@ -34,7 +35,6 @@ from apps.api.app.schemas import (
     WorkflowRequest,
     WorkflowRun,
 )
-from apps.api.app.admin.dlq import router as dlq_router
 from apps.api.app.security.middleware import install_security_middleware
 from apps.api.app.security.router import make_secure_router
 from apps.api.app.security.secrets_vault import get_secrets_vault

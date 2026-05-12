@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Protocol, TypedDict, runtime_checkable
+from typing import Any, Protocol, TypedDict, runtime_checkable
 
 from apps.api.app.config import get_settings
 from packages.agents.budgets import (
-    BudgetExceededError,
     estimate_cost,
     get_budget_tracker,
 )

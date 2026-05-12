@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -119,10 +120,10 @@ def redact_pii(text: str) -> RedactionResult:
     for label, pattern in _PII_PATTERNS:
         idx = 0
 
-        def _replace(_match: re.Match[str]) -> str:
+        def _replace(_match: re.Match[str], _label: str = label) -> str:
             nonlocal idx
             idx += 1
-            return f"<{label}_{idx}>"
+            return f"<{_label}_{idx}>"
 
         new_text, n = pattern.subn(_replace, cleaned)
         if n:

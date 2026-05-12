@@ -14,8 +14,9 @@ import socket
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 from urllib.parse import urlparse
 
 from apps.api.app.config import Settings, get_settings
@@ -64,7 +65,7 @@ class OutboundUrlPolicy:
         settings: Settings | None = None,
         *,
         tenant_allowlist: Iterable[str] = (),
-    ) -> "OutboundUrlPolicy":
+    ) -> OutboundUrlPolicy:
         s = settings or get_settings()
         hosts = tuple(set(list(s.connector_url_allowlist) + list(tenant_allowlist)))
         return cls(

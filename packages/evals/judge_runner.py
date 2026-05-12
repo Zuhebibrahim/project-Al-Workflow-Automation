@@ -24,9 +24,9 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from statistics import mean
-from typing import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session

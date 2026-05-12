@@ -24,9 +24,8 @@ from apps.api.app.db.models import (
     Organization,
     WorkflowRunModel,
 )
-from apps.api.app.queue import Job
+from apps.api.app.queue import InMemoryJobQueue, Job
 from apps.api.app.queue_factory import set_queue
-from apps.api.app.queue import InMemoryJobQueue
 
 
 def _seed_failing_dlq_row(session) -> DeadLetterJob:
@@ -169,8 +168,8 @@ def test_replay_requires_admin(client, session):
 def test_worker_dlq_round_trip_via_real_worker(engine, monkeypatch):
     """The worker itself writes the DLQ row when retries are exhausted."""
 
-    from apps.api.app.db.session import session_scope
     from apps.api import worker
+    from apps.api.app.db.session import session_scope
 
     # Seed an org + run.
     with session_scope() as session:

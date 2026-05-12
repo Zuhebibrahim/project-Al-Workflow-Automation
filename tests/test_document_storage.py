@@ -14,7 +14,6 @@ from apps.api.app.schemas import KnowledgeDocumentIn
 from packages.rag.ingestion import KnowledgeIngestionService
 from packages.rag.storage import S3DocumentStore, reset_document_store
 
-
 pytest.importorskip("moto")
 
 
@@ -22,8 +21,8 @@ pytest.importorskip("moto")
 def s3_bucket(monkeypatch):
     """Provision a mock S3 bucket and point the settings at it."""
 
-    from moto import mock_aws
     import boto3
+    from moto import mock_aws
 
     monkeypatch.setenv("S3_DOCUMENTS_BUCKET", "test-bucket")
     monkeypatch.setenv("S3_REGION", "us-east-1")
