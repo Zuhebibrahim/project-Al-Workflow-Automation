@@ -36,7 +36,7 @@ jobs:
       SECRETS_MASTER_KEY: ${{ secrets.NIGHTLY_SECRETS_MASTER_KEY || 'nightly-dev-secret-key-32-bytes-xx' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
