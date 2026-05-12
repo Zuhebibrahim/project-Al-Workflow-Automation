@@ -289,6 +289,9 @@ disabled, a default `AUTH_DEV_TOKEN`, or a missing `SECRETS_MASTER_KEY`.
 
 ## Documentation
 
+- `docs/visuals.md` — Mermaid diagrams: **workflow lifecycle** (queue,
+  worker, human gate, DLQ) and **how the code is wired** (web → API →
+  services → packages → data).
 - `docs/architecture.md` — system architecture and component map (if you
   prefer the diagram in this README).
 - `docs/observability.md` — logs, traces, metrics, dashboards, and the
