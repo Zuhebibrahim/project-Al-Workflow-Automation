@@ -7,6 +7,20 @@ interface Props {
   isAdmin: boolean;
 }
 
+function relativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  const now = Date.now();
+  const diff = Math.max(0, now - then);
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
 export function DeadLetterView({ isAdmin }: Props) {
   const [rows, setRows] = useState<DeadLetterJob[]>([]);
   const [includeReplayed, setIncludeReplayed] = useState(false);
@@ -54,12 +68,18 @@ export function DeadLetterView({ isAdmin }: Props) {
     [isAdmin, refresh],
   );
 
+  const pending = rows.filter((r) => !r.replayed_at).length;
+
   return (
-    <section className="dlq-view">
-      <header className="dlq-header">
+    <section className="dlq-view panel">
+      <header className="dlq-action-bar">
         <div className="dlq-heading">
           <AlertOctagon size={20} />
           <h2>Dead-letter queue</h2>
+          <span className={`status-pill ${pending > 0 ? "failed" : "completed"}`}>
+            {pending} pending
+          </span>
+          <span className="dlq-count">{rows.length} total</span>
         </div>
         <label className="dlq-filter">
           <input
@@ -72,64 +92,61 @@ export function DeadLetterView({ isAdmin }: Props) {
       </header>
 
       {!isAdmin && (
-        <p className="banner">
+        <p className="global-banner">
           You need the <strong>admin</strong> role to replay jobs from the DLQ.
         </p>
       )}
-      {error && <p className="banner error">{error}</p>}
+      {error && <p className="global-banner danger">{error}</p>}
 
       {rows.length === 0 ? (
         <p className="muted">No dead-lettered jobs.</p>
       ) : (
-        <table className="dlq-table">
-          <thead>
-            <tr>
-              <th>Run</th>
-              <th>Attempts</th>
-              <th>Dead-lettered</th>
-              <th>Last error</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const replayed = Boolean(row.replayed_at);
-              return (
-                <tr key={row.id} className={replayed ? "replayed" : ""}>
-                  <td>
-                    <code>{row.run_id}</code>
-                  </td>
-                  <td>{row.attempts}</td>
-                  <td title={row.dead_lettered_at}>
-                    {new Date(row.dead_lettered_at).toLocaleString()}
-                  </td>
-                  <td className="error-cell" title={row.last_error ?? undefined}>
-                    {row.last_error ?? "—"}
-                  </td>
-                  <td>
+        <div className="dlq-list">
+          {rows.map((row) => {
+            const replayed = Boolean(row.replayed_at);
+            const railClass = replayed ? "replayed" : "failed";
+            return (
+              <article
+                key={row.id}
+                className={`dlq-card status-rail ${railClass} ${replayed ? "replayed" : ""}`}
+              >
+                <div className="dlq-head">
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="dlq-runid">{row.run_id}</span>
                     {replayed ? (
-                      <span className="badge">
-                        replayed by {row.replayed_by ?? "?"}
+                      <span className="status-pill replayed">
+                        Replayed by {row.replayed_by ?? "?"}
                       </span>
                     ) : (
-                      <span className="badge danger">pending</span>
+                      <span className="status-pill failed">Pending</span>
                     )}
-                  </td>
-                  <td>
-                    <button
-                      disabled={!isAdmin || replayed || busyId === row.id}
-                      onClick={() => void onReplay(row.id)}
-                    >
-                      <RotateCcw size={14} />
-                      <span>{busyId === row.id ? "Replaying…" : "Replay"}</span>
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </div>
+                  <button
+                    disabled={!isAdmin || replayed || busyId === row.id}
+                    onClick={() => void onReplay(row.id)}
+                  >
+                    <RotateCcw size={14} />
+                    <span>{busyId === row.id ? "Replaying…" : "Replay"}</span>
+                  </button>
+                </div>
+                <div className="dlq-meta">
+                  <span className="chip">attempts {row.attempts}</span>
+                  <span>dead-lettered {relativeTime(row.dead_lettered_at)}</span>
+                  <span title={row.dead_lettered_at} className="muted">
+                    {new Date(row.dead_lettered_at).toLocaleString()}
+                  </span>
+                  <span className="chip">queue {row.queue}</span>
+                </div>
+                {row.last_error && (
+                  <details>
+                    <summary>Last error</summary>
+                    <pre className="code-surface" data-label="stderr">{row.last_error}</pre>
+                  </details>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );

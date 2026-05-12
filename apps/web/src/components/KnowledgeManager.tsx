@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Trash2 } from "lucide-react";
+import { BookOpen, Search, Trash2 } from "lucide-react";
 import { deleteKnowledge, fetchKnowledge, previewRetrieval, upsertKnowledge } from "../api";
 import type { Citation, KnowledgeDocument } from "../types";
+
+function relativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  const now = Date.now();
+  const diff = Math.max(0, now - then);
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
 
 export function KnowledgeManager() {
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
@@ -43,15 +57,22 @@ export function KnowledgeManager() {
         )}
         <div className="document-list">
           {documents.map((doc) => (
-            <div key={doc.id} className="document">
+            <article key={doc.id} className="document">
               <div>
-                <strong>{doc.title}</strong>
-                <p className="muted">
-                  {doc.source_id} · {doc.source_system} · updated{" "}
-                  {new Date(doc.updated_at).toLocaleString()}
-                </p>
+                <span className="doc-title">{doc.title}</span>
+                <div className="doc-meta">
+                  <span className="doc-meta-item">
+                    <code>{doc.source_id}</code>
+                  </span>
+                  <span className="doc-meta-item">{doc.source_system}</span>
+                  <span className="doc-meta-item">updated {relativeTime(doc.updated_at)}</span>
+                </div>
                 {doc.tags.length > 0 && (
-                  <small>{doc.tags.map((tag) => `#${tag}`).join(" ")}</small>
+                  <div className="chip-row">
+                    {doc.tags.map((tag) => (
+                      <span key={tag} className="chip">#{tag}</span>
+                    ))}
+                  </div>
                 )}
               </div>
               <button
@@ -67,7 +88,7 @@ export function KnowledgeManager() {
               >
                 <Trash2 size={14} /> Remove
               </button>
-            </div>
+            </article>
           ))}
         </div>
       </div>
@@ -106,11 +127,17 @@ export function KnowledgeManager() {
           }
         }}
       >
-        <div className="panel-heading">
+        <header className="panel-heading">
           <h2>Ingest document</h2>
           <span>
             <BookOpen size={16} /> Embeddings update automatically
           </span>
+        </header>
+
+        <div className="section-eyebrow">
+          <h3>Metadata</h3>
+          <div className="rule" />
+          <span>Indexed alongside the body</span>
         </div>
         <div className="form-row">
           <label>
@@ -127,15 +154,27 @@ export function KnowledgeManager() {
             <input value={title} required onChange={(event) => setTitle(event.target.value)} />
           </label>
         </div>
+
+        <div className="section-eyebrow">
+          <h3>Body</h3>
+          <div className="rule" />
+          <span>Retrieved verbatim, chunked, embedded</span>
+        </div>
         <label>
-          <span>Body</span>
+          <span>Document body</span>
           <textarea
             value={body}
-            rows={6}
+            rows={7}
             required
             onChange={(event) => setBody(event.target.value)}
           />
         </label>
+
+        <div className="section-eyebrow">
+          <h3>Access</h3>
+          <div className="rule" />
+          <span>Tags and ACLs</span>
+        </div>
         <div className="form-row">
           <label>
             <span>Tags (comma separated)</span>
@@ -150,7 +189,7 @@ export function KnowledgeManager() {
             />
           </label>
         </div>
-        <button type="submit" disabled={submitting}>
+        <button type="submit" className="cta-primary" disabled={submitting}>
           {submitting ? "Saving..." : "Save document"}
         </button>
       </form>
@@ -158,7 +197,9 @@ export function KnowledgeManager() {
       <div className="panel">
         <div className="panel-heading">
           <h2>Retrieval preview</h2>
-          <span>Try a query against your tenant's knowledge</span>
+          <span>
+            <Search size={16} /> Query your tenant's knowledge
+          </span>
         </div>
         <div className="form-row">
           <label style={{ flex: 2 }}>
@@ -185,19 +226,38 @@ export function KnowledgeManager() {
               }
             }}
           >
-            Run retrieval
+            <Search size={14} /> Run retrieval
           </button>
         </div>
         {previewResults && (
           <div className="citation-list">
             {previewResults.length === 0 && <p className="muted">No matches.</p>}
-            {previewResults.map((citation) => (
-              <div key={citation.source_id} className="citation">
-                <strong>{citation.title}</strong>
-                <p>{citation.excerpt}</p>
-                <small>Score {(citation.score * 100).toFixed(0)}%</small>
-              </div>
-            ))}
+            {previewResults.map((citation) => {
+              const score = Math.round(citation.score * 100);
+              const color = score >= 70 ? "mint" : score >= 45 ? "amber" : "rose";
+              const clamped = Math.max(0, Math.min(100, score));
+              return (
+                <div key={citation.source_id} className="citation">
+                  <strong>{citation.title}</strong>
+                  <p>{citation.excerpt}</p>
+                  <div className="citation-foot">
+                    <div className={`meter ${color}`} style={{ width: "70%" }}>
+                      <div className="meter-bar">
+                        <div
+                          className="meter-fill"
+                          style={{ ["--fill" as never]: `${clamped}%` }}
+                        />
+                      </div>
+                      <div className="meter-foot">
+                        <span>Relevance</span>
+                        <strong>{clamped}%</strong>
+                      </div>
+                    </div>
+                    {citation.stale && <span className="chip amber">stale</span>}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

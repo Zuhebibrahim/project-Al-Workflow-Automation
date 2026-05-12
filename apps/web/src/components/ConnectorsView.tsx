@@ -83,34 +83,64 @@ function ConnectorRow({
   const [json, setJson] = useState(
     config ? JSON.stringify(config.config, null, 2) : "{}",
   );
+  const [dirty, setDirty] = useState(false);
 
   return (
-    <div className="connector">
+    <article className="connector">
       <div className="connector-head">
-        <div>
-          <strong>{connector.name}</strong>
-          {connector.requires_approval && (
-            <small className="warning">
-              <ShieldAlert size={12} /> Human approval required
-            </small>
-          )}
+        <div className="connector-id">
+          <span className="connector-name">{connector.name}</span>
+          <div className="chip-row">
+            <span className="chip">tool plane</span>
+            {connector.requires_approval && (
+              <span className="status-pill warning">
+                <ShieldAlert size={12} /> Approval required
+              </span>
+            )}
+            {config && (
+              <span className={`status-pill ${config.enabled ? "running" : "neutral"}`}>
+                {config.enabled ? "Active" : "Inactive"}
+              </span>
+            )}
+          </div>
         </div>
-        <label className="toggle">
+        <label className={`switch ${enabled ? "is-on" : ""}`}>
           <input
             type="checkbox"
             checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
+            onChange={(event) => {
+              setEnabled(event.target.checked);
+              setDirty(true);
+            }}
           />
-          <span>{enabled ? "Enabled" : "Disabled"}</span>
+          <span className="off">Off</span>
+          <span className="on">On</span>
         </label>
       </div>
       <label>
         <span>Configuration (JSON)</span>
-        <textarea rows={4} value={json} onChange={(event) => setJson(event.target.value)} />
+        <textarea
+          className="code-surface"
+          rows={4}
+          value={json}
+          onChange={(event) => {
+            setJson(event.target.value);
+            setDirty(true);
+          }}
+        />
       </label>
-      <button type="button" onClick={() => onSave(enabled, json)}>
-        <Save size={14} /> Save
-      </button>
-    </div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button
+          type="button"
+          onClick={() => {
+            onSave(enabled, json);
+            setDirty(false);
+          }}
+          disabled={!dirty}
+        >
+          <Save size={14} /> {dirty ? "Save changes" : "Saved"}
+        </button>
+      </div>
+    </article>
   );
 }

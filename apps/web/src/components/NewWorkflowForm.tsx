@@ -1,28 +1,46 @@
-import { useState } from "react";
-import { Rocket } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import {
+  BarChart3,
+  CheckCircle2,
+  FileSearch,
+  Inbox,
+  Rocket,
+  ShieldCheck,
+} from "lucide-react";
 import { createWorkflow } from "../api";
 import type { WorkflowRequestPayload, WorkflowRun, WorkflowType } from "../types";
 
-const WORKFLOW_TYPES: { value: WorkflowType; label: string; description: string }[] = [
+interface TypeMeta {
+  value: WorkflowType;
+  label: string;
+  description: string;
+  icon: ReactNode;
+}
+
+const WORKFLOW_TYPES: TypeMeta[] = [
   {
     value: "ticket_triage",
     label: "Ticket triage",
     description: "Route a customer ticket to the right queue with citations and a drafted reply.",
+    icon: <Inbox size={18} />,
   },
   {
     value: "document_analysis",
     label: "Document analysis",
     description: "Extract structured fields and risk flags from a document submission.",
+    icon: <FileSearch size={18} />,
   },
   {
     value: "reporting",
     label: "Reporting",
     description: "Generate an executive summary from supplied automation metrics.",
+    icon: <BarChart3 size={18} />,
   },
   {
     value: "approval",
     label: "Approval",
     description: "Apply policy heuristics to an approval request and route for review.",
+    icon: <ShieldCheck size={18} />,
   },
 ];
 
@@ -51,7 +69,7 @@ export function NewWorkflowForm({ onCreated }: Props) {
           if (extra.trim()) {
             try {
               payload = JSON.parse(extra);
-            } catch (err) {
+            } catch {
               throw new Error("Payload must be valid JSON");
             }
           }
@@ -74,25 +92,50 @@ export function NewWorkflowForm({ onCreated }: Props) {
         }
       }}
     >
-      <div className="panel-heading">
+      <header className="panel-heading">
         <h2>Submit a workflow</h2>
         <span>
-          <Rocket size={16} /> Runs through retrieval, reasoning, and review gates.
+          <Rocket size={16} /> Retrieval, reasoning, and review gates.
         </span>
+      </header>
+
+      <div className="section-eyebrow">
+        <h3>Choose a workflow type</h3>
+        <div className="rule" />
+        <span>{WORKFLOW_TYPES.length} options</span>
       </div>
 
       <div className="workflow-types">
-        {WORKFLOW_TYPES.map((type) => (
-          <button
-            type="button"
-            key={type.value}
-            className={`workflow-type-card ${workflowType === type.value ? "selected" : ""}`}
-            onClick={() => setWorkflowType(type.value)}
-          >
-            <strong>{type.label}</strong>
-            <p>{type.description}</p>
-          </button>
-        ))}
+        {WORKFLOW_TYPES.map((type) => {
+          const selected = workflowType === type.value;
+          return (
+            <button
+              type="button"
+              key={type.value}
+              className={`workflow-type-card ${selected ? "selected" : ""}`}
+              onClick={() => setWorkflowType(type.value)}
+              aria-pressed={selected}
+            >
+              <div className="type-head">
+                <span className="type-icon">{type.icon}</span>
+                {selected && (
+                  <span className="status-pill accent">
+                    <CheckCircle2 size={12} />
+                    Selected
+                  </span>
+                )}
+              </div>
+              <strong>{type.label}</strong>
+              <p>{type.description}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="section-eyebrow">
+        <h3>Brief the agent</h3>
+        <div className="rule" />
+        <span>What the model will retrieve against</span>
       </div>
 
       <label>
@@ -110,7 +153,7 @@ export function NewWorkflowForm({ onCreated }: Props) {
         <textarea
           value={description}
           required
-          rows={4}
+          rows={5}
           onChange={(event) => setDescription(event.target.value)}
           placeholder="Free-text description; the agent will retrieve citations to ground its response."
         />
@@ -135,7 +178,8 @@ export function NewWorkflowForm({ onCreated }: Props) {
         </label>
       </div>
 
-      <button type="submit" disabled={submitting}>
+      <button type="submit" className="cta-primary" disabled={submitting}>
+        <Rocket size={16} />
         {submitting ? "Submitting..." : "Submit workflow"}
       </button>
       {error && <p className="error">{error}</p>}
