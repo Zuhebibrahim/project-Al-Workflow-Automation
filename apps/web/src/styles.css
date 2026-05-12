@@ -263,10 +263,36 @@ h1, h2, h3, h4 {
 .identity {
   display: flex;
   gap: 18px;
+  align-items: flex-end;
 }
 
 .identity label {
   width: 220px;
+}
+
+.identity-principal {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 180px;
+}
+.identity-principal strong {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 48, "SOFT" 30, "WONK" 0;
+  font-weight: 500;
+  font-size: 0.96rem;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity-principal .status-pill {
+  justify-self: start;
+  margin-top: 4px;
 }
 
 /* Tabs */
@@ -1544,4 +1570,43 @@ h1, h2, h3, h4 {
 .metric-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-panel-strong);
+}
+
+/* Submission rows for MySubmissionsView. */
+.submission-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px 14px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  position: relative;
+}
+.submission-row .row-title {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 64, "SOFT" 40, "WONK" 0;
+  font-weight: 500;
+  font-size: 1rem;
+  letter-spacing: -0.012em;
+  color: var(--paper);
+}
+.submission-row .row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.submission-row .row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+/* Settings sub-tab nav (inside a panel). */
+.settings-tab-nav {
+  margin-top: 6px;
+  box-shadow: none;
 }

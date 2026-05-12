@@ -129,6 +129,10 @@ connectors_admin_router = make_secure_router(
     prefix="/connectors", tags=["connectors"], require_role="admin"
 )
 metrics_router = make_secure_router(tags=["metrics"])
+auth_router = make_secure_router(prefix="/auth", tags=["auth"])
+members_admin_router = make_secure_router(
+    prefix="/admin", tags=["admin-members"], require_role="admin"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +150,59 @@ def prometheus_metrics() -> PlainTextResponse:
     """Prometheus exposition format for scraping process-level metrics."""
 
     return PlainTextResponse(get_metrics_registry().render_prometheus())
+
+
+# ---------------------------------------------------------------------------
+# Identity endpoints
+# ---------------------------------------------------------------------------
+
+
+@auth_router.get("/me")
+def whoami(principal: Principal = Depends(get_principal)) -> dict:
+    """Return the authenticated principal so the SPA can branch its nav.
+
+    Exposes only fields the client legitimately needs: ``organization_id``,
+    ``role`` (used for nav filtering and ``<RequireRole>`` guards), and
+    ``principal`` (a short label like an email, ``dev-token``, or service
+    account id). API key ids are never returned.
+    """
+
+    return {
+        "organization_id": principal.organization_id,
+        "role": principal.role,
+        "principal": principal.principal,
+        "is_admin": principal.has_role("admin"),
+    }
+
+
+@members_admin_router.get("/members")
+def list_members(
+    principal: Principal = Depends(require_roles("admin")),
+    session: Session = Depends(get_db_session),
+) -> list[dict]:
+    """List API key principals for the tenant (no secrets, no hashes).
+
+    Powers the admin Settings > Members panel. We return the per-row label,
+    role, principal string, revoked flag, and created_at — never the key
+    hash. This is the only authoritative record of "who can authenticate"
+    until the project grows a real User table.
+    """
+
+    from apps.api.app.db.models import ApiKey
+
+    stmt = select(ApiKey).where(ApiKey.organization_id == principal.organization_id)
+    rows = session.scalars(stmt).all()
+    return [
+        {
+            "id": row.id,
+            "label": row.label,
+            "role": row.role,
+            "principal": row.principal,
+            "revoked": bool(row.revoked),
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row in rows
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -519,6 +576,7 @@ def _seed_demo_runs(service: WorkflowService, principal: Principal) -> list[Work
 # ---------------------------------------------------------------------------
 
 app.include_router(public_router)
+app.include_router(auth_router)
 app.include_router(workflows_router)
 app.include_router(reviewers_workflows_router)
 app.include_router(knowledge_router)
@@ -530,6 +588,7 @@ app.include_router(metrics_router)
 app.include_router(sso_router)
 app.include_router(sso_admin_router)
 app.include_router(dlq_router)
+app.include_router(members_admin_router)
 
 
 # Ensure queue lazy init so dependencies don't fail when missing Redis.

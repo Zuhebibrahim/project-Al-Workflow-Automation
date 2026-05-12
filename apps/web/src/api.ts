@@ -197,6 +197,82 @@ export async function fetchBudgetStatus(): Promise<BudgetStatus> {
   return request<BudgetStatus>("/metrics/budget");
 }
 
+// Identity ------------------------------------------------------------------
+
+export type Role = "viewer" | "member" | "reviewer" | "admin";
+
+export interface Principal {
+  organization_id: string;
+  role: Role;
+  principal: string;
+  is_admin: boolean;
+}
+
+export async function fetchPrincipal(): Promise<Principal> {
+  return request<Principal>("/auth/me");
+}
+
+// Settings: OIDC IdP --------------------------------------------------------
+
+export interface OidcProviderOut {
+  id: string;
+  organization_id: string;
+  issuer: string;
+  client_id: string;
+  audience: string | null;
+  scopes: string;
+  email_claim: string;
+  role_claim: string | null;
+  role_mapping: Record<string, string>;
+  default_role: string | null;
+  jit_provision: boolean;
+  enabled: boolean;
+  client_secret: string;
+}
+
+export interface OidcProviderIn {
+  organization_id: string;
+  issuer: string;
+  client_id: string;
+  client_secret: string;
+  audience?: string | null;
+  scopes?: string;
+  email_claim?: string;
+  role_claim?: string | null;
+  role_mapping?: Record<string, string>;
+  default_role?: string | null;
+  jit_provision?: boolean;
+  enabled?: boolean;
+}
+
+export async function fetchOidcProvider(): Promise<OidcProviderOut | null> {
+  return request<OidcProviderOut | null>("/admin/sso/oidc");
+}
+
+export async function upsertOidcProvider(payload: OidcProviderIn): Promise<OidcProviderOut> {
+  return request<OidcProviderOut>("/admin/sso/oidc", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Settings: Members ---------------------------------------------------------
+
+export interface Member {
+  id: string;
+  label: string;
+  role: Role;
+  principal: string;
+  revoked: boolean;
+  created_at: string | null;
+}
+
+export async function fetchMembers(): Promise<Member[]> {
+  return request<Member[]>("/admin/members");
+}
+
+// ---------------------------------------------------------------------------
+
 export async function fetchKnowledge(): Promise<KnowledgeDocument[]> {
   return request<KnowledgeDocument[]>("/knowledge/documents");
 }

@@ -14,3 +14,4 @@ test.db
 trivy-*.sarif
 sbom-*.spdx.json
 project-Al-Workflow-Automation/
+.runtime/

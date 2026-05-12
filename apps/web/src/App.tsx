@@ -13,10 +13,15 @@ import { KnowledgeManager } from "./components/KnowledgeManager";
 import { ConnectorsView } from "./components/ConnectorsView";
 import { MetricsView } from "./components/MetricsView";
 import { DeadLetterView } from "./components/DeadLetterView";
+import { ReviewQueueView } from "./components/ReviewQueueView";
+import { MySubmissionsView } from "./components/MySubmissionsView";
+import { SettingsView } from "./components/SettingsView";
+import { RequireRole } from "./components/RequireRole";
 import { RateLimitBanner } from "./components/banners/RateLimitBanner";
 import { BudgetExceededBanner } from "./components/banners/BudgetExceededBanner";
 import { DevTokenWarning } from "./components/banners/DevTokenWarning";
 import { toastStore } from "./hooks/useToast";
+import { hasRole, usePrincipal } from "./hooks/usePrincipal";
 import type { Metrics, WorkflowRun } from "./types";
 
 const REFRESH_MS = 8_000;
@@ -30,11 +35,8 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [retryAfter, setRetryAfter] = useState<number | null>(null);
   const [budget, setBudget] = useState<BudgetStatus | null>(null);
-  // Best-effort: we can't read the principal role from the API directly
-  // without an explicit endpoint, but the operator console has historically
-  // assumed admin. The DLQ view itself is also gated server-side, so an
-  // unprivileged user just sees a polite error.
-  const isAdmin = true;
+  const { principal } = usePrincipal();
+  const isAdmin = principal?.is_admin ?? false;
 
   const handleApiError = useCallback((err: unknown, context: string) => {
     if (err instanceof ApiError) {
@@ -80,7 +82,7 @@ function App() {
     try {
       setBudget(await fetchBudgetStatus());
     } catch {
-      /* budget endpoint is best-effort; ignore failures so the rest of the UI keeps working */
+      /* best-effort */
     }
   }, []);
 
@@ -118,6 +120,14 @@ function App() {
             onUpdate={replaceRun}
           />
         );
+      case "review":
+        return (
+          <RequireRole principal={principal} required="reviewer">
+            <ReviewQueueView workflows={workflows} onUpdate={replaceRun} />
+          </RequireRole>
+        );
+      case "submissions":
+        return <MySubmissionsView workflows={workflows} principal={principal} />;
       case "new":
         return (
           <NewWorkflowForm
@@ -132,18 +142,45 @@ function App() {
       case "knowledge":
         return <KnowledgeManager />;
       case "connectors":
-        return <ConnectorsView />;
+        return (
+          <RequireRole principal={principal} required="admin">
+            <ConnectorsView />
+          </RequireRole>
+        );
       case "metrics":
         return <MetricsView metrics={metrics} />;
       case "dlq":
-        return <DeadLetterView isAdmin={isAdmin} />;
+        return (
+          <RequireRole principal={principal} required="admin">
+            <DeadLetterView isAdmin={isAdmin} />
+          </RequireRole>
+        );
+      case "settings":
+        return (
+          <RequireRole principal={principal} required="admin">
+            <SettingsView principal={principal} />
+          </RequireRole>
+        );
       default:
         return null;
     }
-  }, [view, workflows, selectedId, replaceRun, refresh, metrics, isAdmin]);
+  }, [view, workflows, selectedId, replaceRun, refresh, metrics, isAdmin, principal]);
+
+  // If the user's role no longer permits the current view (e.g. token was
+  // swapped to a member key while looking at /admin), bounce to a safe one.
+  useEffect(() => {
+    if (!principal) return;
+    const adminOnly: ViewId[] = ["connectors", "dlq", "settings"];
+    const reviewerOnly: ViewId[] = ["review"];
+    if (adminOnly.includes(view) && !hasRole(principal.role, "admin")) {
+      setView("inbox");
+    } else if (reviewerOnly.includes(view) && !hasRole(principal.role, "reviewer")) {
+      setView("inbox");
+    }
+  }, [principal, view]);
 
   return (
-    <Layout active={view} onChange={setView}>
+    <Layout active={view} onChange={setView} principal={principal}>
       <DevTokenWarning />
       <BudgetExceededBanner status={budget} />
       <RateLimitBanner
