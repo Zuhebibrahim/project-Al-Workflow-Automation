@@ -1,0 +1,252 @@
+:root {
+  color-scheme: dark;
+  font-family: "Aptos", "Segoe UI", sans-serif;
+  background: #090b0d;
+  color: #eef5ef;
+  --panel: rgba(19, 27, 25, 0.82);
+  --panel-strong: rgba(25, 39, 35, 0.94);
+  --line: rgba(194, 255, 211, 0.16);
+  --mint: #9fffc1;
+  --amber: #ffd36a;
+  --ink: #090b0d;
+  --muted: #a8b7ad;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(159, 255, 193, 0.18), transparent 28rem),
+    radial-gradient(circle at 88% 10%, rgba(255, 211, 106, 0.14), transparent 24rem),
+    linear-gradient(135deg, #050606 0%, #111914 48%, #080a0a 100%);
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  width: min(1440px, 100%);
+  margin: 0 auto;
+  padding: 32px;
+}
+
+.hero-panel {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 24px;
+  align-items: stretch;
+  min-height: 300px;
+  padding: 36px;
+  border: 1px solid var(--line);
+  border-radius: 36px;
+  background:
+    linear-gradient(145deg, rgba(159, 255, 193, 0.12), transparent),
+    rgba(10, 15, 13, 0.78);
+  box-shadow: 0 30px 120px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.eyebrow,
+.workflow-type {
+  color: var(--mint);
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  max-width: 850px;
+  margin-bottom: 22px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(3rem, 7vw, 6.7rem);
+  line-height: 0.88;
+  letter-spacing: -0.08em;
+}
+
+h2 {
+  margin-bottom: 0;
+  font-size: 1rem;
+}
+
+h3 {
+  font-size: clamp(1.5rem, 3vw, 2.35rem);
+  letter-spacing: -0.04em;
+}
+
+.hero-copy {
+  max-width: 650px;
+  color: var(--muted);
+  font-size: 1.12rem;
+  line-height: 1.7;
+}
+
+.hero-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--mint);
+  color: var(--ink);
+}
+
+.hero-card strong {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.metric-grid,
+.workspace-grid {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.metric-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.workspace-grid {
+  grid-template-columns: 0.9fr 1.5fr 0.9fr;
+  align-items: start;
+}
+
+.metric-card,
+.panel {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.metric-card {
+  display: grid;
+  gap: 8px;
+  min-height: 150px;
+  padding: 22px;
+  border-radius: 26px;
+}
+
+.metric-card svg,
+.primitive svg,
+.timeline-item svg {
+  color: var(--mint);
+}
+
+.metric-card span,
+.panel-heading span,
+.workflow-row small,
+.primitive p,
+.timeline-item p {
+  color: var(--muted);
+}
+
+.metric-card strong {
+  align-self: end;
+  font-size: 2.5rem;
+}
+
+.panel {
+  border-radius: 28px;
+  padding: 22px;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.workflow-list {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 18px;
+  color: inherit;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.workflow-row.selected {
+  border-color: rgba(159, 255, 193, 0.48);
+  background: rgba(159, 255, 193, 0.08);
+}
+
+.recommendation {
+  display: inline-flex;
+  padding: 12px 14px;
+  border-radius: 999px;
+  background: rgba(255, 211, 106, 0.14);
+  color: var(--amber);
+}
+
+.timeline {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.timeline-item,
+.primitive {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.stack-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.primitive p,
+.timeline-item p {
+  margin-bottom: 0;
+  line-height: 1.55;
+}
+
+@media (max-width: 1050px) {
+  .hero-panel,
+  .workspace-grid,
+  .metric-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .app-shell {
+    padding: 16px;
+  }
+
+  .hero-panel {
+    padding: 24px;
+  }
+}
