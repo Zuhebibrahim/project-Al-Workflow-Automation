@@ -11,7 +11,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_env: Literal["local", "dev", "staging", "production", "test"] = "local"
-    api_host: str = "0.0.0.0"
+    # Bind-all is intentional for the containerized API; override per env.
+    api_host: str = "0.0.0.0"  # nosec B104
     api_port: int = 8000
 
     # Persistence and infrastructure

@@ -353,7 +353,7 @@ def _hashed_embedding(text: str, dimensions: int = 128) -> list[float]:
 
     vector = [0.0] * dimensions
     for token in text.lower().split():
-        digest = hashlib.md5(token.encode("utf-8")).digest()
+        digest = hashlib.md5(token.encode("utf-8"), usedforsecurity=False).digest()
         for i, byte in enumerate(digest[:8]):
             vector[(i * 7 + byte) % dimensions] += (byte / 255.0) - 0.5
     norm = sum(value * value for value in vector) ** 0.5 or 1.0
