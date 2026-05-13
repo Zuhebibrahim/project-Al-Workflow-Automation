@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 
 # VITE_* args are baked into the production bundle so the frontend knows
 # its API base and current environment (drives the DevTokenWarning banner).
@@ -10,15 +10,19 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.29-alpine AS runtime
 
-RUN apk add --no-cache curl && \
-    addgroup -g 1000 web && \
-    adduser -G web -u 1000 -D -s /sbin/nologin web
+# Refresh the index and apply any outstanding security upgrades so the
+# Trivy image scan does not flag fixed-but-not-yet-rebuilt CVEs in the
+# nginx:*-alpine base layer (openssl, libxml2, libpng, musl, etc.).
+RUN apk -U upgrade --no-cache \
+    && apk add --no-cache curl \
+    && addgroup -g 1000 web \
+    && adduser -G web -u 1000 -D -s /sbin/nologin web
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
