@@ -12,7 +12,8 @@ COPY packages ./packages
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
 
-RUN pip install --upgrade pip && pip wheel --wheel-dir /wheels .
+RUN pip install --upgrade "pip>=25.1" "setuptools>=80" "wheel>=0.46" \
+    && pip wheel --wheel-dir /wheels .
 
 FROM python:3.11-slim AS runtime
 
@@ -33,7 +34,13 @@ COPY packages ./packages
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
 
-RUN pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels \
+# Upgrade pip/setuptools/wheel ahead of the app install so Trivy's
+# HIGH/CRITICAL scan does not flag known-fixed bundled-tooling CVEs
+# (e.g. CVE-2025-8869, CVE-2026-1703, CVE-2026-6357, CVE-2026-23949,
+# CVE-2026-24049).
+RUN pip install --no-cache-dir --upgrade "pip>=25.1" "setuptools>=80" "wheel>=0.46" \
+    && pip install --no-cache-dir /wheels/*.whl \
+    && rm -rf /wheels \
     && mkdir -p /tmp/app && chown -R app:app /tmp/app /app
 
 USER app
