@@ -1,0 +1,7 @@
+# Trivy ignore list. One ID per line; lines starting with '#' are comments.
+# Find IDs in `trivy fs .` output or the SARIF artifact uploaded by CI.
+
+# Secret-scanner false positive: a hand-crafted fake JWT used purely as a
+# prompt-injection / PII-redaction test fixture. Signature is literal "xxx..."
+# so it cannot decode to anything sensitive.
+jwt-token
