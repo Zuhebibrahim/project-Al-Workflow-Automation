@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 # VITE_* args are baked into the production bundle so the frontend knows
 # its API base and current environment (drives the DevTokenWarning banner).
