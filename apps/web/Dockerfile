@@ -14,7 +14,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.29-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 
 # Refresh the index and apply any outstanding security upgrades so the
 # Trivy image scan does not flag fixed-but-not-yet-rebuilt CVEs in the
