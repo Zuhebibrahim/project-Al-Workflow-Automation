@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.11-slim AS builder
+FROM python:3.14-slim AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -15,7 +15,7 @@ COPY alembic.ini ./alembic.ini
 RUN pip install --upgrade "pip>=25.1" "setuptools>=80" "wheel>=0.46" \
     && pip wheel --wheel-dir /wheels .
 
-FROM python:3.11-slim AS runtime
+FROM python:3.14-slim AS runtime
 
 RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 --create-home app \
     && apt-get update && apt-get install -y --no-install-recommends tini \
