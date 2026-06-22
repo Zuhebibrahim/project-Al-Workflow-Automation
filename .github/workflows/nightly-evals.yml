@@ -35,7 +35,7 @@ jobs:
       LLM_MODEL: ${{ secrets.NIGHTLY_LLM_MODEL }}
       SECRETS_MASTER_KEY: ${{ secrets.NIGHTLY_SECRETS_MASTER_KEY || 'nightly-dev-secret-key-32-bytes-xx' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
